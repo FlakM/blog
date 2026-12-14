@@ -8,6 +8,7 @@
     static.nixosModules.x86_64-linux.default
     ./jellyfin.nix
     ./ntfy.nix
+    ./bajka.nix
   ];
 
   # Sops configuration for secrets management
