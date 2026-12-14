@@ -3,7 +3,7 @@
 # host's tailnet IP on :8481. X-Forwarded-For is overwritten with the client
 # address so the app's rate limits cannot be spoofed.
 { ... }: {
-  services.nginx.appendHttpConfig = ''
+  services.nginx.commonHttpConfig = ''
     # No query string: emailed links carry one-time tokens.
     log_format bajka_json escape=json '{"time":"$time_iso8601","remote_addr":"$remote_addr","host":"$host","method":"$request_method","uri":"$uri","status":$status,"bytes":$body_bytes_sent,"request_time":$request_time,"user_agent":"$http_user_agent"}';
   '';
