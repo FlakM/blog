@@ -50,6 +50,11 @@
   };
 
   # Brute-force protection on the JSON access log (jellyfin_json fields).
+  # Pre-create the log so Fail2ban polling does not fail on first boot.
+  systemd.tmpfiles.rules = [
+    "f /var/log/nginx/immich_access.log 0640 nginx nginx -"
+  ];
+
   services.fail2ban.jails.immich = ''
     enabled = true
     backend = polling
