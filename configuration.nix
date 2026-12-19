@@ -8,6 +8,7 @@
     static.nixosModules.x86_64-linux.default
     ./jellyfin.nix
     ./ntfy.nix
+    ./immich.nix
     ./bajka.nix
   ];
 
@@ -220,6 +221,13 @@
             ];
             start_at = "end";
           };
+          "filelog/immich-nginx" = {
+            include = [
+              "/var/log/nginx/immich_access.log"
+              "/var/log/nginx/immich_error.log"
+            ];
+            start_at = "end";
+          };
         };
 
         processors = {
@@ -316,6 +324,25 @@
               }
             ];
           };
+          "resource/immich-proxy" = {
+            attributes = [
+              {
+                key = "service.name";
+                value = "nginx";
+                action = "upsert";
+              }
+              {
+                key = "service.instance.id";
+                value = "immich-proxy";
+                action = "upsert";
+              }
+              {
+                key = "deployment.environment";
+                value = "production";
+                action = "upsert";
+              }
+            ];
+          };
         };
 
         exporters = {
@@ -344,6 +371,13 @@
             domain = "eu2.coralogix.com";
             private_key = "\${CORALOGIX_PRIVATE_KEY}";
             application_name = "ntfy";
+            subsystem_name = "nginx-proxy";
+            timeout = "30s";
+          };
+          "coralogix/immich-proxy" = {
+            domain = "eu2.coralogix.com";
+            private_key = "\${CORALOGIX_PRIVATE_KEY}";
+            application_name = "immich";
             subsystem_name = "nginx-proxy";
             timeout = "30s";
           };
@@ -380,6 +414,11 @@
               receivers = [ "filelog/ntfy-nginx" ];
               processors = [ "resource/ntfy-proxy" "transform/log_body_object" "batch" ];
               exporters = [ "coralogix/ntfy-proxy" ];
+            };
+            "logs/immich-proxy" = {
+              receivers = [ "filelog/immich-nginx" ];
+              processors = [ "resource/immich-proxy" "transform/log_body_object" "batch" ];
+              exporters = [ "coralogix/immich-proxy" ];
             };
           };
         };
@@ -481,6 +520,7 @@
       "ntfy.public.flakm.com".email = "me@flakm.com";
       "portal.flakm.com".email = "me@flakm.com";
       "cegielnia.flakm.com".email = "me@flakm.com";
+      "immich.public.flakm.com".email = "me@flakm.com";
     };
   };
 

@@ -200,6 +200,17 @@ resource "cloudflare_dns_record" "audiobookshelf_public_nginx" {
   proxied = false
 }
 
+# Direct origin (not Cloudflare-proxied) so large uploads exceed the free-plan
+# request body limit.
+resource "cloudflare_dns_record" "immich_public_nginx" {
+  zone_id = var.ZONE_ID
+  name    = "immich.public.flakm.com"
+  content = hcloud_server.blog.ipv4_address
+  type    = "A"
+  ttl     = 300
+  proxied = false
+}
+
 resource "cloudflare_dns_record" "ntfy_public_nginx" {
   zone_id = var.ZONE_ID
   name    = "ntfy.public.flakm.com"
