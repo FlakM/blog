@@ -436,17 +436,15 @@
         '';
       };
       virtualHosts."portal.flakm.com" = {
-        addSSL = true;
-        sslCertificate = "/var/lib/acme/portal.flakm.com/fullchain.pem";
-        sslCertificateKey = "/var/lib/acme/portal.flakm.com/key.pem";
+        enableACME = true;
+        forceSSL = true;
         extraConfig = ''
           return 410;
         '';
       };
       virtualHosts."cegielnia.flakm.com" = {
-        addSSL = true;
-        sslCertificate = "/var/lib/acme/cegielnia.flakm.com/fullchain.pem";
-        sslCertificateKey = "/var/lib/acme/cegielnia.flakm.com/key.pem";
+        enableACME = true;
+        forceSSL = true;
         extraConfig = ''
           return 410;
         '';
@@ -481,6 +479,8 @@
       "jellyfin.public.flakm.com".email = "me@flakm.com";
       "audiobookshelf.public.flakm.com".email = "me@flakm.com";
       "ntfy.public.flakm.com".email = "me@flakm.com";
+      "portal.flakm.com".email = "me@flakm.com";
+      "cegielnia.flakm.com".email = "me@flakm.com";
     };
   };
 

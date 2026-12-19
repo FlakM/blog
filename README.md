@@ -351,6 +351,8 @@ ssh root@"$PUBLIC_IP" 'cat /etc/ssh/ssh_host_ed25519_key.pub' \
   | nix-shell -p ssh-to-age --run ssh-to-age
 # Replace &blog_server in .sops.yaml with the output, then:
 nix-shell -p sops --run "sops updatekeys secrets/secrets.yaml"
+# Commit and push the updated .sops.yaml and secrets/secrets.yaml BEFORE the
+# steady-state switch; autoUpgrade otherwise fetches the old recipients.
 
 # Verify a new SSH session over the tailnet before deploying steady state.
 ssh root@"$TAILNET_IP"
