@@ -55,7 +55,7 @@
   # read-only GitHub flake source. The committed flake.lock is only the
   # baseline for every other input.
   system.autoUpgrade = {
-    enable = true;
+    enable = !bootstrapSsh;
     operation = "switch";
     flake = "git+https://github.com/FlakM/blog?submodules=1#blog";
     flags = [
@@ -95,6 +95,13 @@
   # Enable ssh access to the root user
   users.users.root.openssh.authorizedKeys.keys = [
     "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQDh6bzSNqVZ1Ba0Uyp/EqThvDdbaAjsJ4GvYN40f/p9Wl4LcW/MQP8EYLvBTqTluAwRXqFa6fVpa0Y9Hq4kyNG62HiMoQRjujt6d3b+GU/pq7NN8+Oed9rCF6TxhtLdcvJWHTbcq9qIGs2s3eYDlMy+9koTEJ7Jnux0eGxObUaGteQUS1cOZ5k9PQg+WX5ncWa3QvqJNxx446+OzVoHgzZytvXeJMg91gKN9wAhKgfibJ4SpQYDHYcTrOILm7DLVghrcU2aFqLKVTrHSWSugfLkqeorRadHckRDr2VUzm5eXjcs4ESjrG6viKMKmlF1wxHoBrtfKzJ1nR8TGWWeH9NwXJtQ+qRzAhnQaHZyCZ6q4HvPlxxXOmgE+JuU6BCt6YPXAmNEMdMhkqYis4xSzxwWHvko79NnKY72pOIS2GgS6Xon0OxLOJ0mb66yhhZB4hUBb02CpvCMlKSLtvnS+2IcSGeSQBnwBw/wgp1uhr9ieUO/wY5K78w2kYFhR6Iet55gutbikSqDgxzTmuX3Mkjq0L/MVUIRAdmOysrR2Lxlk692IrNYTtUflQLsSfzrp6VQIKPxjfrdFhHIfbPoUdfMf+H06tfwkGONgcej56/fDjFbaHouZ357wcuwDsuMGNRCdyW7QyBXF/Wi28nPq/KSeOdCy+q9KDuOYsX9n/5Rsw== cardno:000614320136"
+  ];
+
+  networking.hostName = "hetzner-blog";
+
+  # Pre-create nginx log dir for fail2ban polling logs; nginx opens as nginx.
+  systemd.tmpfiles.rules = [
+    "d /var/log/nginx 0750 nginx nginx -"
   ];
 
   networking.firewall = {
@@ -185,7 +192,7 @@
           };
           journald = {
             directory = "/var/log/journal";
-            units = [ "backend.service" "nginx.service" "postgresql.service" ];
+            units = [ "backend.service" "postgresql.service" ];
           };
           filelog = {
             include = [
@@ -392,8 +399,7 @@
             '"uri":"$uri",'
             '"status":$status,'
             '"bytes_sent":$body_bytes_sent,'
-            '"user_agent":"$http_user_agent",'
-            '"forwarded_for":"$http_x_forwarded_for"'
+            '"user_agent":"$http_user_agent"'
           '}';
 
         access_log /var/log/nginx/access.log main_json;

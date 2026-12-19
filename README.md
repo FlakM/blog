@@ -330,18 +330,30 @@ tofu apply
 ```
 
 For a fresh install, temporarily enable bootstrap SSH from the admin CIDR and
-install the bootstrap configuration:
+install the bootstrap configuration (disables autoUpgrade and keeps public
+SSH open only until Tailscale enrollment):
 
 ```bash
 TF_VAR_nixos_config=blog-bootstrap \
 TF_VAR_ssh_bootstrap_cidrs='["<admin-ip>/32"]' \
 tofu apply
 
-# After first boot: enroll Tailscale over public SSH, then deploy steady state
-ssh root@<server-ip> 'tailscale up'
-nixos-rebuild switch --target-host root@hetzner-blog --flake .#blog
+PUBLIC_IP="$(tofu output -raw public_ip)"
+ssh root@"$PUBLIC_IP" 'tailscale up --hostname=hetzner-blog'
+TAILNET_IP="$(ssh root@"$PUBLIC_IP" 'tailscale ip -4')"
 
-# Remove the bootstrap SSH rule
+# A fresh host has a new SSH host key; rekey SOPS from the admin machine
+# (YubiKey) before steady-state services can decrypt their secrets.
+ssh root@"$PUBLIC_IP" 'cat /etc/ssh/ssh_host_ed25519_key.pub' \
+  | nix-shell -p ssh-to-age --run ssh-to-age
+# Replace &blog_server in .sops.yaml with the output, then:
+nix-shell -p sops --run "sops updatekeys secrets/secrets.yaml"
+
+# Verify a new SSH session over the tailnet before deploying steady state.
+ssh root@"$TAILNET_IP"
+nixos-rebuild switch --target-host root@"$TAILNET_IP" --flake .#blog
+
+# Remove the bootstrap SSH rule once tailnet SSH works.
 tofu apply
 ```
 

@@ -46,6 +46,11 @@
   };
 
   # Brute-force protection on the JSON access log (jellyfin_json fields).
+  # Pre-create the log so Fail2ban polling does not fail on first boot.
+  systemd.tmpfiles.rules = [
+    "f /var/log/nginx/ntfy_access.log 0640 nginx nginx -"
+  ];
+
   services.fail2ban.jails.ntfy = ''
     enabled = true
     backend = polling

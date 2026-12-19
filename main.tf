@@ -258,6 +258,7 @@ module "install" {
   nixos_system      = module.system-build.result.out
   nixos_partitioner = module.disko.result.out
   target_host       = hcloud_server.blog.ipv4_address
+  instance_id       = hcloud_server.blog.id
 }
 
 resource "cloudflare_zone_setting" "ssl" {

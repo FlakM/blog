@@ -76,10 +76,6 @@ in
     recommendedGzipSettings = true;
 
     commonHttpConfig = ''
-      log_format stripsecrets '$remote_addr $host - $remote_user [$time_local] '
-                              '"$request_method $uri $server_protocol" $status $body_bytes_sent '
-                              '"$http_user_agent"';
-
       # Truncate request path (no query string) to 20 chars for logs.
       map $uri $jellyfin_short_uri {
         "~^(?<prefix>.{0,20}).*" $prefix;
@@ -96,8 +92,7 @@ in
           '"uri_short":"$jellyfin_short_uri",'
           '"status":$status,'
           '"bytes_sent":$body_bytes_sent,'
-          '"user_agent":"$http_user_agent",'
-          '"forwarded_for":"$proxy_add_x_forwarded_for"'
+          '"user_agent":"$http_user_agent"'
         '}';
     '';
 
@@ -111,8 +106,6 @@ in
         default yes;
         PL yes;
       }
-
-      access_log /var/log/nginx/access.log stripsecrets;
     '';
 
     virtualHosts = {
@@ -208,6 +201,11 @@ in
       };
     };
   };
+
+  # Pre-create the log so Fail2ban polling does not fail on first boot.
+  systemd.tmpfiles.rules = [
+    "f /var/log/nginx/jellyfin_access.log 0640 nginx nginx -"
+  ];
 
   services.fail2ban = {
     enable = true;
