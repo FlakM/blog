@@ -36,6 +36,7 @@ in
 
   sops.secrets.wireguard_hetzner_private_key = {
     sopsFile = ./secrets/secrets.yaml;
+    restartUnits = [ "wireguard-wg0.service" ];
   };
 
   services.nginx = {
