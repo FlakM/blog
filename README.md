@@ -327,6 +327,9 @@ nixos-rebuild switch --target-host root@hetzner-blog --flake .#blog
 tofu init
 tofu plan
 tofu apply
+
+# If the Hetzner instance is replaced, trigger the installer manually:
+tofu apply -replace='module.install.null_resource.nixos-remote'
 ```
 
 For a fresh install, temporarily enable bootstrap SSH from the admin CIDR and
