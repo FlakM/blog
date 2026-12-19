@@ -38,7 +38,7 @@
         proxy_pass http://10.100.0.2:2283;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_redirect http://10.100.0.2:2283 https://immich.public.flakm.com;
         proxy_buffering off;
@@ -52,6 +52,7 @@
   # Brute-force protection on the JSON access log (jellyfin_json fields).
   services.fail2ban.jails.immich = ''
     enabled = true
+    backend = polling
     filter = immich
     logpath = /var/log/nginx/immich_access.log
     findtime = 600

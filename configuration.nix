@@ -224,7 +224,6 @@
           "filelog/immich-nginx" = {
             include = [
               "/var/log/nginx/immich_access.log"
-              "/var/log/nginx/immich_error.log"
             ];
             start_at = "end";
           };
