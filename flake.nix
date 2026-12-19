@@ -69,22 +69,29 @@
           exec ${pythonEnv}/bin/python3 ${./browser_e2e_tests.py}
         fi
       '';
-    in
-    {
-      # Define a formatter package for the system to enable `nix fmt`
-      formatter.${system} = pkgs.nixpkgs-fmt;
 
-
-      # NixOS configuration for the 'blog' system
-      nixosConfigurations.blog = nixpkgs.lib.nixosSystem {
+      mkBlogSystem = bootstrapSsh: nixpkgs.lib.nixosSystem {
         inherit system;
-        specialArgs = attrs;
+        specialArgs = attrs // { inherit bootstrapSsh; };
         modules = [
           disko.nixosModules.disko # Include disko module
           sops-nix.nixosModules.sops # Include sops module
           ./configuration.nix # Include custom configuration
           ./plausible.nix
         ];
+      };
+    in
+    {
+      # Define a formatter package for the system to enable `nix fmt`
+      formatter.${system} = pkgs.nixpkgs-fmt;
+
+
+
+      # NixOS configurations: `blog-bootstrap` keeps public SSH open for a fresh
+      # nixos-anywhere install until Tailscale is enrolled.
+      nixosConfigurations = {
+        blog = mkBlogSystem false;
+        blog-bootstrap = mkBlogSystem true;
       };
 
       # Merge the checks from the backend flake into the root flake's checks

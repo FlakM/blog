@@ -329,6 +329,22 @@ tofu plan
 tofu apply
 ```
 
+For a fresh install, temporarily enable bootstrap SSH from the admin CIDR and
+install the bootstrap configuration:
+
+```bash
+TF_VAR_nixos_config=blog-bootstrap \
+TF_VAR_ssh_bootstrap_cidrs='["<admin-ip>/32"]' \
+tofu apply
+
+# After first boot: enroll Tailscale over public SSH, then deploy steady state
+ssh root@<server-ip> 'tailscale up'
+nixos-rebuild switch --target-host root@hetzner-blog --flake .#blog
+
+# Remove the bootstrap SSH rule
+tofu apply
+```
+
 ### Observability
 
 The production system includes comprehensive observability:

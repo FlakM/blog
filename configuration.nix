@@ -1,4 +1,4 @@
-{ system, lib, pkgs, modulesPath, backend, static, config, ... }: {
+{ system, lib, pkgs, modulesPath, backend, static, config, bootstrapSsh ? false, ... }: {
   imports = [
     # Adds availableKernelModules, kernelModules for instances running under QEMU (Ie Hetzner Cloud)
     (modulesPath + "/profiles/qemu-guest.nix")
@@ -99,7 +99,7 @@
 
   networking.firewall = {
     enable = true;
-    allowedTCPPorts = [ 80 443 ];
+    allowedTCPPorts = [ 80 443 ] ++ lib.optional bootstrapSsh 22;
     interfaces.tailscale0.allowedTCPPorts = [ 22 ];
   };
 
@@ -190,7 +190,6 @@
           filelog = {
             include = [
               "/var/log/nginx/access.log"
-              "/var/log/nginx/error.log"
               "/var/log/postgresql/*.log"
             ];
             start_at = "end";
@@ -205,14 +204,12 @@
           "filelog/jellyfin-nginx" = {
             include = [
               "/var/log/nginx/jellyfin_access.log"
-              "/var/log/nginx/jellyfin_error.log"
             ];
             start_at = "end";
           };
           "filelog/ntfy-nginx" = {
             include = [
               "/var/log/nginx/ntfy_access.log"
-              "/var/log/nginx/ntfy_error.log"
             ];
             start_at = "end";
           };
@@ -392,10 +389,9 @@
             '"remote_addr":"$remote_addr",'
             '"host":"$host",'
             '"method":"$request_method",'
-            '"uri":"$request_uri",'
+            '"uri":"$uri",'
             '"status":$status,'
             '"bytes_sent":$body_bytes_sent,'
-            '"referer":"$http_referer",'
             '"user_agent":"$http_user_agent",'
             '"forwarded_for":"$http_x_forwarded_for"'
           '}';

@@ -26,6 +26,17 @@ resource "hcloud_ssh_key" "yubi" {
 resource "hcloud_firewall" "web_firewall" {
   name = "web-firewall"
 
+  # Temporary public SSH for fresh provisioning; disabled in steady state.
+  dynamic "rule" {
+    for_each = length(var.ssh_bootstrap_cidrs) > 0 ? [1] : []
+    content {
+      direction  = "in"
+      protocol   = "tcp"
+      port       = "22"
+      source_ips = var.ssh_bootstrap_cidrs
+    }
+  }
+
   # Allow TCP Port 443 (HTTPS)
   rule {
     direction  = "in"
@@ -116,6 +127,23 @@ output "public_ip" {
 variable "ZONE_ID" {
   # Environment variable for Cloudflare Zone ID
   # export TF_VAR_ZONE_ID="..."
+}
+
+variable "nixos_config" {
+  description = "nixosConfiguration used by nixos-anywhere (blog-bootstrap for fresh installs)"
+  type        = string
+  default     = "blog"
+
+  validation {
+    condition     = contains(["blog", "blog-bootstrap"], var.nixos_config)
+    error_message = "nixos_config must be blog or blog-bootstrap."
+  }
+}
+
+variable "ssh_bootstrap_cidrs" {
+  description = "Admin CIDRs allowed public SSH during initial provisioning; empty disables it"
+  type        = list(string)
+  default     = []
 }
 
 resource "cloudflare_dns_record" "blog_nginx" {
@@ -215,13 +243,13 @@ resource "cloudflare_dns_record" "cegielnia_nginx" {
 # NixOS system build module from Nixos anywhere
 module "system-build" {
   source    = "github.com/nix-community/nixos-anywhere//terraform/nix-build"
-  attribute = ".#nixosConfigurations.blog.config.system.build.toplevel"
+  attribute = ".#nixosConfigurations.${var.nixos_config}.config.system.build.toplevel"
 }
 
 # Module for disk partitioning script
 module "disko" {
   source    = "github.com/nix-community/nixos-anywhere//terraform/nix-build"
-  attribute = ".#nixosConfigurations.blog.config.system.build.diskoScript"
+  attribute = ".#nixosConfigurations.${var.nixos_config}.config.system.build.diskoScript"
 }
 
 # Module for installing NixOS on the provisioned server

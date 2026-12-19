@@ -35,39 +35,26 @@ in
   networking.firewall.allowedUDPPorts = [ 51820 ];
 
   # Odroid only needs outbound tunnel traffic; reject new ingress on wg0.
+  # FORWARD guard persists across firewall reloads; input chain is rebuilt
+  # with each nixos-fw chain.
   networking.firewall.extraCommands = ''
     iptables -w -N nixos-fw-wg0 2>/dev/null || iptables -w -F nixos-fw-wg0
-    iptables -w -A nixos-fw-wg0 -m conntrack --ctstate ESTABLISHED,RELATED -j nixos-fw-accept
+    iptables -w -A nixos-fw-wg0 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
     iptables -w -A nixos-fw-wg0 -j DROP
     iptables -w -I nixos-fw 1 -i wg0 -j nixos-fw-wg0
 
     ip6tables -w -N nixos-fw-wg0 2>/dev/null || ip6tables -w -F nixos-fw-wg0
-    ip6tables -w -A nixos-fw-wg0 -m conntrack --ctstate ESTABLISHED,RELATED -j nixos-fw-accept
+    ip6tables -w -A nixos-fw-wg0 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
     ip6tables -w -A nixos-fw-wg0 -j DROP
     ip6tables -w -I nixos-fw 1 -i wg0 -j nixos-fw-wg0
 
-    iptables -w -N nixos-fw-wg0-forward 2>/dev/null || iptables -w -F nixos-fw-wg0-forward
-    iptables -w -A nixos-fw-wg0-forward -m conntrack --ctstate NEW -j DROP
-    iptables -w -I FORWARD 1 -i wg0 -j nixos-fw-wg0-forward
+    iptables -w -N nixos-fw-wg0-forward 2>/dev/null || true
+    iptables -w -C nixos-fw-wg0-forward -j DROP 2>/dev/null || iptables -w -A nixos-fw-wg0-forward -j DROP
+    iptables -w -C FORWARD -i wg0 -j nixos-fw-wg0-forward 2>/dev/null || iptables -w -I FORWARD 1 -i wg0 -j nixos-fw-wg0-forward
 
-    ip6tables -w -N nixos-fw-wg0-forward 2>/dev/null || ip6tables -w -F nixos-fw-wg0-forward
-    ip6tables -w -A nixos-fw-wg0-forward -m conntrack --ctstate NEW -j DROP
-    ip6tables -w -I FORWARD 1 -i wg0 -j nixos-fw-wg0-forward
-  '';
-
-  networking.firewall.extraStopCommands = ''
-    iptables -w -D nixos-fw -i wg0 -j nixos-fw-wg0 2>/dev/null || true
-    ip6tables -w -D nixos-fw -i wg0 -j nixos-fw-wg0 2>/dev/null || true
-    iptables -w -D FORWARD -i wg0 -j nixos-fw-wg0-forward 2>/dev/null || true
-    ip6tables -w -D FORWARD -i wg0 -j nixos-fw-wg0-forward 2>/dev/null || true
-    iptables -w -F nixos-fw-wg0 2>/dev/null || true
-    ip6tables -w -F nixos-fw-wg0 2>/dev/null || true
-    iptables -w -X nixos-fw-wg0 2>/dev/null || true
-    ip6tables -w -X nixos-fw-wg0 2>/dev/null || true
-    iptables -w -F nixos-fw-wg0-forward 2>/dev/null || true
-    ip6tables -w -F nixos-fw-wg0-forward 2>/dev/null || true
-    iptables -w -X nixos-fw-wg0-forward 2>/dev/null || true
-    ip6tables -w -X nixos-fw-wg0-forward 2>/dev/null || true
+    ip6tables -w -N nixos-fw-wg0-forward 2>/dev/null || true
+    ip6tables -w -C nixos-fw-wg0-forward -j DROP 2>/dev/null || ip6tables -w -A nixos-fw-wg0-forward -j DROP
+    ip6tables -w -C FORWARD -i wg0 -j nixos-fw-wg0-forward 2>/dev/null || ip6tables -w -I FORWARD 1 -i wg0 -j nixos-fw-wg0-forward
   '';
 
   sops.secrets.wireguard_hetzner_private_key = {
@@ -90,14 +77,8 @@ in
 
     commonHttpConfig = ''
       log_format stripsecrets '$remote_addr $host - $remote_user [$time_local] '
-                              '"$secretfilter" $status $body_bytes_sent '
-                              '"$http_referer" "$http_user_agent"';
-
-      map $request $secretfilter {
-          ~*^(?<prefix1>.*[\?&]api_key=)([^&]*)(?<suffix1>.*)$  "''${prefix1}***$suffix1";
-          ~*^(?<prefix1>.*[\?&]ApiKey=)([^&]*)(?<suffix1>.*)$  "''${prefix1}***$suffix1";
-          default $request;
-      }
+                              '"$request_method $uri $server_protocol" $status $body_bytes_sent '
+                              '"$http_user_agent"';
 
       # Truncate request path (no query string) to 20 chars for logs.
       map $uri $jellyfin_short_uri {
@@ -240,6 +221,7 @@ in
     jails = {
       jellyfin = ''
         enabled = true
+        backend = polling
         port = http,https
         filter = jellyfin
         logpath = /var/log/nginx/jellyfin_access.log
@@ -253,9 +235,7 @@ in
 
   environment.etc."fail2ban/filter.d/jellyfin.conf".text = ''
     [Definition]
-    failregex = ^.*"remote_addr":"<HOST>".*"host":"jellyfin\.public\.flakm\.com".*"uri_short":"/Users/Authenticate[^"]*".*"status":401,.*$
-                ^.*Authentication request for .* has been denied \(IP: "<HOST>"\)\..*$
-                ^.*Failed login attempt from "<HOST>".*$
+    failregex = (?i)^.*"remote_addr":"<HOST>".*"host":"jellyfin\.public\.flakm\.com".*"uri_short":"/Users/Authenticate[^"]*".*"status":401,.*$
     ignoreregex =
   '';
 

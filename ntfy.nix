@@ -48,6 +48,7 @@
   # Brute-force protection on the JSON access log (jellyfin_json fields).
   services.fail2ban.jails.ntfy = ''
     enabled = true
+    backend = polling
     filter = ntfy
     logpath = /var/log/nginx/ntfy_access.log
     findtime = 600
