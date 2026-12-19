@@ -84,6 +84,7 @@
 
   services.openssh = {
     enable = true;
+    openFirewall = false;
     settings = {
       KbdInteractiveAuthentication = false;
       PasswordAuthentication = false;
@@ -98,7 +99,8 @@
 
   networking.firewall = {
     enable = true;
-    allowedTCPPorts = [ 80 443 4317 4318 ]; # Added OTLP ports
+    allowedTCPPorts = [ 80 443 ];
+    interfaces.tailscale0.allowedTCPPorts = [ 22 ];
   };
 
 
@@ -158,10 +160,10 @@
           otlp = {
             protocols = {
               grpc = {
-                endpoint = "0.0.0.0:4317";
+                endpoint = "127.0.0.1:4317";
               };
               http = {
-                endpoint = "0.0.0.0:4318";
+                endpoint = "127.0.0.1:4318";
               };
             };
           };

@@ -320,8 +320,8 @@ The system is designed for deployment on NixOS. The main configuration is in `co
 ### Deployment Commands
 
 ```bash
-# Deploy to production server
-nixos-rebuild switch --target-host root@blog.flakm.com --flake .#blog
+# Deploy to production server over Tailscale
+nixos-rebuild switch --target-host root@hetzner-blog --flake .#blog
 
 # Infrastructure provisioning (OpenTofu)
 tofu init
@@ -414,7 +414,7 @@ nix-shell -p sops --run "sops secrets/secrets.yaml"
 The asc for the secrets was generated with:
 
 ```bash
-ssh root@blog.flakm.com "sudo cat /etc/ssh/ssh_host_rsa_key" | nix-shell -p ssh-to-pgp --run "ssh-to-pgp -o server01.asc"
+ssh root@hetzner-blog "sudo cat /etc/ssh/ssh_host_rsa_key" | nix-shell -p ssh-to-pgp --run "ssh-to-pgp -o server01.asc"
 gpg --import server01.asc
 ```
 

@@ -19,7 +19,7 @@ in
 
   networking.wireguard.interfaces = {
     wg0 = {
-      ips = [ "10.100.0.1/24" ];
+      ips = [ "10.100.0.1/32" ];
       listenPort = 51820;
       privateKeyFile = config.sops.secrets.wireguard_hetzner_private_key.path;
 
@@ -33,6 +33,42 @@ in
   };
 
   networking.firewall.allowedUDPPorts = [ 51820 ];
+
+  # Odroid only needs outbound tunnel traffic; reject new ingress on wg0.
+  networking.firewall.extraCommands = ''
+    iptables -w -N nixos-fw-wg0 2>/dev/null || iptables -w -F nixos-fw-wg0
+    iptables -w -A nixos-fw-wg0 -m conntrack --ctstate ESTABLISHED,RELATED -j nixos-fw-accept
+    iptables -w -A nixos-fw-wg0 -j DROP
+    iptables -w -I nixos-fw 1 -i wg0 -j nixos-fw-wg0
+
+    ip6tables -w -N nixos-fw-wg0 2>/dev/null || ip6tables -w -F nixos-fw-wg0
+    ip6tables -w -A nixos-fw-wg0 -m conntrack --ctstate ESTABLISHED,RELATED -j nixos-fw-accept
+    ip6tables -w -A nixos-fw-wg0 -j DROP
+    ip6tables -w -I nixos-fw 1 -i wg0 -j nixos-fw-wg0
+
+    iptables -w -N nixos-fw-wg0-forward 2>/dev/null || iptables -w -F nixos-fw-wg0-forward
+    iptables -w -A nixos-fw-wg0-forward -m conntrack --ctstate NEW -j DROP
+    iptables -w -I FORWARD 1 -i wg0 -j nixos-fw-wg0-forward
+
+    ip6tables -w -N nixos-fw-wg0-forward 2>/dev/null || ip6tables -w -F nixos-fw-wg0-forward
+    ip6tables -w -A nixos-fw-wg0-forward -m conntrack --ctstate NEW -j DROP
+    ip6tables -w -I FORWARD 1 -i wg0 -j nixos-fw-wg0-forward
+  '';
+
+  networking.firewall.extraStopCommands = ''
+    iptables -w -D nixos-fw -i wg0 -j nixos-fw-wg0 2>/dev/null || true
+    ip6tables -w -D nixos-fw -i wg0 -j nixos-fw-wg0 2>/dev/null || true
+    iptables -w -D FORWARD -i wg0 -j nixos-fw-wg0-forward 2>/dev/null || true
+    ip6tables -w -D FORWARD -i wg0 -j nixos-fw-wg0-forward 2>/dev/null || true
+    iptables -w -F nixos-fw-wg0 2>/dev/null || true
+    ip6tables -w -F nixos-fw-wg0 2>/dev/null || true
+    iptables -w -X nixos-fw-wg0 2>/dev/null || true
+    ip6tables -w -X nixos-fw-wg0 2>/dev/null || true
+    iptables -w -F nixos-fw-wg0-forward 2>/dev/null || true
+    ip6tables -w -F nixos-fw-wg0-forward 2>/dev/null || true
+    iptables -w -X nixos-fw-wg0-forward 2>/dev/null || true
+    ip6tables -w -X nixos-fw-wg0-forward 2>/dev/null || true
+  '';
 
   sops.secrets.wireguard_hetzner_private_key = {
     sopsFile = ./secrets/secrets.yaml;
@@ -63,10 +99,10 @@ in
           default $request;
       }
 
-      # Truncate request URI to 20 chars for Jellyfin logs to reduce PII footprint
-      map $request_uri $jellyfin_short_uri {
+      # Truncate request path (no query string) to 20 chars for logs.
+      map $uri $jellyfin_short_uri {
         "~^(?<prefix>.{0,20}).*" $prefix;
-        default $request_uri;
+        default $uri;
       }
 
       # JSON log format tailored for Coralogix ingestion
@@ -79,7 +115,6 @@ in
           '"uri_short":"$jellyfin_short_uri",'
           '"status":$status,'
           '"bytes_sent":$body_bytes_sent,'
-          '"referer":"$http_referer",'
           '"user_agent":"$http_user_agent",'
           '"forwarded_for":"$proxy_add_x_forwarded_for"'
         '}';
@@ -199,7 +234,7 @@ in
     ignoreIP = [
       "127.0.0.1/8"
       "::1"
-      "10.100.0.0/24"
+      "10.100.0.2"
     ];
 
     jails = {
@@ -207,7 +242,7 @@ in
         enabled = true
         port = http,https
         filter = jellyfin
-        logpath = /var/log/jellyfin/log*.log
+        logpath = /var/log/nginx/jellyfin_access.log
         maxretry = 3
         findtime = 3600
         bantime = 86400
@@ -218,7 +253,8 @@ in
 
   environment.etc."fail2ban/filter.d/jellyfin.conf".text = ''
     [Definition]
-    failregex = ^.*Authentication request for .* has been denied \(IP: "<HOST>"\)\..*$
+    failregex = ^.*"remote_addr":"<HOST>".*"host":"jellyfin\.public\.flakm\.com".*"uri_short":"/Users/Authenticate[^"]*".*"status":401,.*$
+                ^.*Authentication request for .* has been denied \(IP: "<HOST>"\)\..*$
                 ^.*Failed login attempt from "<HOST>".*$
     ignoreregex =
   '';

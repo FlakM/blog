@@ -26,14 +26,6 @@ resource "hcloud_ssh_key" "yubi" {
 resource "hcloud_firewall" "web_firewall" {
   name = "web-firewall"
 
-  # Allow SSH for initial setup (remove after tailscale is configured)
-  rule {
-    direction  = "in"
-    protocol   = "tcp"
-    port       = "22"
-    source_ips = ["0.0.0.0/0", "::/0"]
-  }
-
   # Allow TCP Port 443 (HTTPS)
   rule {
     direction  = "in"

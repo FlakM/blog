@@ -115,7 +115,7 @@
                 environment = {
                   "RUST_LOG" = "INFO";
                   "DATABASE_URL" = "postgresql://blog:blog@localhost:5432/blog";
-                  "OTEL_EXPORTER_OTLP_ENDPOINT" = "http://localhost:4317";
+                  "OTEL_EXPORTER_OTLP_ENDPOINT" = "http://127.0.0.1:4317";
                   "OTEL_SERVICE_NAME" = "blog-backend";
                   "OTEL_SERVICE_VERSION" = "1.0.0";
                   "OTEL_RESOURCE_ATTRIBUTES" = "deployment.environment=production";
