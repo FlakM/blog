@@ -109,7 +109,14 @@
     enable = true;
     allowedTCPPorts = [ 80 443 ] ++ lib.optional bootstrapSsh 22;
     interfaces.tailscale0.allowedTCPPorts = [ 22 ];
+    # iperf3 for home line tests, only from the home ISP prefix
+    extraCommands = ''
+      iptables -w -A nixos-fw -s 185.50.48.0/22 -p tcp --dport 5201 -j nixos-fw-accept
+      iptables -w -A nixos-fw -s 185.50.48.0/22 -p udp --dport 5201 -j nixos-fw-accept
+    '';
   };
+
+  services.iperf3.enable = true;
 
 
   services = {
