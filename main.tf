@@ -99,6 +99,21 @@ resource "hcloud_firewall" "web_firewall" {
     destination_ips = ["0.0.0.0/0", "::/0"]
   }
 
+  # iperf3 line tests from the home ISP prefix
+  rule {
+    direction  = "in"
+    protocol   = "tcp"
+    port       = "5201"
+    source_ips = ["185.50.48.0/22"]
+  }
+
+  rule {
+    direction  = "in"
+    protocol   = "udp"
+    port       = "5201"
+    source_ips = ["185.50.48.0/22"]
+  }
+
   # Allow WireGuard UDP port 51820
   rule {
     direction  = "in"

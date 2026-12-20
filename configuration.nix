@@ -108,7 +108,8 @@
   networking.firewall = {
     enable = true;
     allowedTCPPorts = [ 80 443 ] ++ lib.optional bootstrapSsh 22;
-    interfaces.tailscale0.allowedTCPPorts = [ 22 ];
+    interfaces.tailscale0.allowedTCPPorts = [ 22 5201 ];
+    interfaces.tailscale0.allowedUDPPorts = [ 5201 ];
     # iperf3 for home line tests, only from the home ISP prefix
     extraCommands = ''
       iptables -w -A nixos-fw -s 185.50.48.0/22 -p tcp --dport 5201 -j nixos-fw-accept
