@@ -4,7 +4,7 @@
   services.nginx.appendHttpConfig = ''
     map $uri $immich_login_key {
       default "";
-      /api/auth/login $binary_remote_addr;
+      "~*^/api/auth/login/?$" $binary_remote_addr;
     }
     limit_req_zone $immich_login_key zone=immich_login:10m rate=10r/m;
   '';
@@ -68,7 +68,7 @@
 
   environment.etc."fail2ban/filter.d/immich.conf".text = ''
     [Definition]
-    failregex = ^.*"remote_addr":"<HOST>".*"host":"immich\.public\.flakm\.com".*"uri_short":"/api/auth/login[^"]*".*"status":401,.*$
+    failregex = (?i)^.*"remote_addr":"<HOST>".*"host":"immich\.public\.flakm\.com".*"uri_short":"/api/auth/login[^"]*".*"status":401,.*$
     ignoreregex =
   '';
 }
