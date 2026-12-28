@@ -1,0 +1,2 @@
+{{/* Usage: {{< ax50 "packet-path" >}}  one of: packet-path, throughput, slots. Each figure is self-contained in layouts/partials/ax50/. */}}
+{{ partial (printf "ax50/%s.html" (.Get 0)) .Page }}

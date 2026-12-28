@@ -1,0 +1,15 @@
+{{/* Usage: {{< ax50-aside title="..." teaser="..." >}}markdown{{< /ax50-aside >}}  an opt-in deep dive: a handwritten note with the unicorn in the right margin on wide screens, inline on narrow ones; the body opens in the text column. */}}
+<details class="ax-aside">
+  <summary>
+    <span class="ax-aside-note">
+      <span class="ax-aside-kicker">Deep dive</span>
+      <span class="ax-aside-title">{{ .Get "title" }}</span>
+      {{ with .Get "teaser" }}<span class="ax-aside-teaser">{{ . }}</span>{{ end }}
+      <span class="ax-aside-cta"></span>
+    </span>
+    <img class="ax-aside-uni" src="{{ "images/ax50/unicorn.webp" | relURL }}" alt="" width="440" height="385" loading="lazy" decoding="async">
+  </summary>
+  <div class="ax-aside-body">
+    {{ .Inner | markdownify }}
+  </div>
+</details>

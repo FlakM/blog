@@ -17,6 +17,9 @@
   {{ $style = $style | minify | fingerprint }}
   <link rel="stylesheet" href="{{ $style.RelPermalink }}" integrity="{{ $style.Data.Integrity }}">
 {{ end }}
+{{ if .Params.ax50_deck }}
+  {{ partial "ax50/assets.html" . }}
+{{ end }}
 <script>
   (() => {
     const theme = localStorage.getItem("theme") || "auto";

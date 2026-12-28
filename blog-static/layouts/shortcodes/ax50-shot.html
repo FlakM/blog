@@ -1,0 +1,12 @@
+{{/* Usage: {{< ax50-shot name="grafana-cpu" title="..." alt="..." caption="..." width="1600" height="429" >}}  shows static/images/ax50/<name>-light.png or -dark.png to match the theme. */}}
+{{ $name := .Get "name" }}
+<figure class="ax ax-shot">
+  <div class="ax-head"><span class="ax-title">{{ .Get "title" }}</span></div>
+  {{ range slice "light" "dark" }}
+    {{ $src := printf "images/ax50/%s-%s.png" $name . | relURL }}
+    <a class="ax-shot-{{ . }}" href="{{ $src }}">
+      <img src="{{ $src }}" alt="{{ $.Get "alt" }}" width="{{ $.Get "width" }}" height="{{ $.Get "height" }}" loading="lazy" decoding="async">
+    </a>
+  {{ end }}
+  {{ with .Get "caption" }}<figcaption>{{ . | markdownify }}</figcaption>{{ end }}
+</figure>
