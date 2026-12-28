@@ -31,6 +31,10 @@
             <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z"/></svg>
             Discuss
           </a>
+          <a href="#subscribe" data-subscribe-link hidden class="inline-flex items-center gap-2 transition-colors hover:text-accent">
+            <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18v12H3zM3 7l9 6 9-6"/></svg>
+            Get new posts
+          </a>
         </div>
         <div class="mt-5 flex flex-wrap gap-2">
           {{ range .GetTerms "tags" }}
@@ -45,6 +49,7 @@
         {{ end }}
         {{ .Content }}
       </div>
+      {{ partial "posts/subscribe-rail.html" . }}
       <footer>
         {{ partial "posts/likes.html" . }}
         {{ partial "posts/discussions.html" . }}

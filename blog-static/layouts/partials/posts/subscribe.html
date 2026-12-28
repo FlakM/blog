@@ -1,6 +1,6 @@
 {{ $slug := .File.TranslationBaseName }}
 {{ with .Params.slug }}{{ $slug = . }}{{ end }}
-<section class="mt-10 rounded-2xl border border-line bg-panel p-5 sm:p-6" aria-labelledby="subscribe-heading" data-subscribe data-api-base="{{ .Site.Params.likes.apiBase | default "/api" }}" data-post-slug="{{ $slug }}" hidden>
+<section id="subscribe" class="mt-10 scroll-mt-24 rounded-2xl border border-line bg-panel p-5 sm:p-6" aria-labelledby="subscribe-heading" data-subscribe data-api-base="{{ .Site.Params.likes.apiBase | default "/api" }}" data-post-slug="{{ $slug }}" hidden>
   <h2 id="subscribe-heading" class="font-mono text-xs font-bold uppercase tracking-[0.16em] text-accent">New posts by email</h2>
   <form class="mt-2" data-subscribe-form>
     <p class="max-w-xl text-sm leading-relaxed text-muted">Made it this far? Leave your email and I'll write when there's a new post. The mailing part isn't built yet, so for now you're just on the list. I won't use it for anything else.</p>
