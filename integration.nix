@@ -502,6 +502,15 @@ in
         "curl -fsS https://blog.local/api/discussions/sqlx_caches_til "
         "| jq -e '.links | length == 2 and any(.[]; .source == \"hacker_news\" and .url == \"https://news.ycombinator.com/item?id=1\")'"
     )
+    server.succeed("echo old > /var/lib/static-website/css/site.min.old.css")
+    assert client.succeed("curl -fsS https://blog.local/css/site.min.old.css").strip() == "old"
+    client.fail("curl -fsS https://blog.local/css/missing.css")
+    stylesheet = client.succeed(
+        "curl -fsS https://blog.local/posts/sqlx_caches_til/ | grep -oE '/css/site.min[^ >\"]*css' | head -1"
+    ).strip()
+    client.succeed("curl -fsS https://blog.local" + stylesheet)
+    server.succeed("test -f /var/lib/static-website" + stylesheet)
+
     subscribe = (
         "curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' "
         "https://blog.local/api/subscribe -d "
