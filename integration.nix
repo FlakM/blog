@@ -502,6 +502,18 @@ in
         "curl -fsS https://blog.local/api/discussions/sqlx_caches_til "
         "| jq -e '.links | length == 2 and any(.[]; .source == \"hacker_news\" and .url == \"https://news.ycombinator.com/item?id=1\")'"
     )
+    subscribe = (
+        "curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' "
+        "https://blog.local/api/subscribe -d "
+    )
+    assert client.succeed(subscribe + "'{\"email\":\"Jane@Example.com\",\"post_slug\":\"sqlx_caches_til\"}'") == "204"
+    assert client.succeed(subscribe + "'{\"email\":\"jane@example.com\",\"post_slug\":\"missing\"}'") == "204"
+    assert client.succeed(subscribe + "'{\"email\":\"bot@example.com\",\"website\":\"x\"}'") == "204"
+    assert client.succeed(subscribe + "'{\"email\":\"nope\"}'") == "422"
+    server.succeed(
+        "sudo -u postgres psql blog -tAc \"SELECT string_agg(email || '|' || post_slug, ',') FROM email_subscribers\" "
+        "| grep -qx 'jane@example.com|sqlx_caches_til'"
+    )
     article = client.succeed("curl -fsS https://blog.local/posts/sqlx_caches_til/")
     assert 'data-discussion-api-base=/api' in article
     assert 'data-discussion-slug=sqlx_caches_til' in article

@@ -274,3 +274,42 @@ document.querySelectorAll("[data-discussion-section]").forEach(async (section) =
     section.removeAttribute("aria-busy");
   }
 });
+
+document.querySelectorAll("[data-subscribe]").forEach((section) => {
+  const form = section.querySelector("[data-subscribe-form]");
+  const status = section.querySelector("[data-subscribe-status]");
+  const button = form.querySelector("button");
+  if (localStorage.getItem("subscribed")) return;
+  section.hidden = false;
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    button.disabled = true;
+    status.textContent = "";
+    try {
+      const response = await fetch(`${section.dataset.apiBase.replace(/\/$/, "")}/subscribe`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: form.elements.email.value,
+          website: form.elements.website.value,
+          post_slug: section.dataset.postSlug,
+        }),
+      });
+      if (response.ok) {
+        localStorage.setItem("subscribed", "1");
+        form.hidden = true;
+        status.textContent = "Thanks, you're on the list.";
+        return;
+      }
+      status.textContent = response.status === 422
+        ? "That address doesn't look right. Mind checking it?"
+        : response.status === 429
+          ? "Too many tries. Give it a minute."
+          : "That didn't work. Try again later?";
+    } catch {
+      status.textContent = "That didn't work. Try again later?";
+    }
+    button.disabled = false;
+  });
+});

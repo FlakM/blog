@@ -129,6 +129,10 @@
                 };
               };
 
+              services.nginx.commonHttpConfig = ''
+                limit_req_zone $binary_remote_addr zone=blog_subscribe:1m rate=5r/m;
+              '';
+
               services.nginx.virtualHosts = {
                 ${cfg.domain} = {
                   locations."/api/health" = {
@@ -160,6 +164,20 @@
                       proxy_set_header X-Forwarded-Proto $scheme;
                       add_header Cache-Control "no-store" always;
                       rewrite ^/api(/.*) $1 break;
+                    '';
+                    priority = 10;
+                  };
+                  locations."= /api/subscribe" = {
+                    proxyPass = "http://127.0.0.1:3000/subscribe";
+                    extraConfig = ''
+                      limit_req zone=blog_subscribe burst=5 nodelay;
+                      limit_req_status 429;
+                      client_max_body_size 4k;
+                      proxy_set_header Host $host;
+                      proxy_set_header X-Real-IP $remote_addr;
+                      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                      proxy_set_header X-Forwarded-Proto $scheme;
+                      add_header Cache-Control "no-store" always;
                     '';
                     priority = 10;
                   };
