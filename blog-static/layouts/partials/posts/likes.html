@@ -1,124 +1,435 @@
 {{ if .Site.Params.likes.enable }}
   {{ $slug := .File.TranslationBaseName }}
   {{ with .Params.slug }}{{ $slug = . }}{{ end }}
-  {{ range $placement := slice "footer" "rail" }}
-  {{ $id := $slug }}
-  {{ if eq $placement "rail" }}{{ $id = printf "%s-rail" $slug }}{{ end }}
-  <section class="{{ if eq $placement "rail" }}like-rail{{ else }}mt-20 border-t border-line pt-8{{ end }}" id="like-section-{{ $id }}" aria-label="Like this post">
-    <div class="flex gap-3 {{ if eq $placement "rail" }}flex-col items-stretch{{ else }}items-center{{ end }}">
-      <button
-        class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-panel px-4 py-2 text-sm font-bold text-ink transition-all hover:-translate-y-0.5 hover:border-accent hover:bg-accent-soft hover:text-accent disabled:cursor-wait disabled:opacity-60"
-        id="like-btn-{{ $id }}"
-        onclick="handleLike('{{ $slug }}')"
-        title="Like this post"
-      >
-        <svg viewBox="0 0 24 24" class="size-4" id="heart-{{ $id }}" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg>
-        <svg viewBox="0 0 24 24" class="hidden size-4 animate-spin" id="spinner-{{ $id }}" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>
-        <span>Like</span>
-      </button>
-      <span class="grid min-h-11 min-w-11 place-items-center rounded-xl border border-line px-3 font-mono text-sm text-muted" id="like-count-{{ $id }}">
-        <span id="count-{{ $id }}">0</span>
-      </span>
+  {{ $reactions := slice
+    (dict "key" "heart" "emoji" "❤️" "label" "Love")
+    (dict "key" "fire" "emoji" "🔥" "label" "Fire")
+    (dict "key" "mindblown" "emoji" "🤯" "label" "Mind blown")
+    (dict "key" "crab" "emoji" "🦀" "label" "Crab")
+    (dict "key" "lol" "emoji" "😂" "label" "Funny")
+    (dict "key" "rocket" "emoji" "🚀" "label" "Rocket")
+    (dict "key" "party" "emoji" "🎉" "label" "Party")
+    (dict "key" "coffee" "emoji" "☕" "label" "Cosy") }}
+  <section class="mt-10" id="like-section-{{ $slug }}" aria-labelledby="like-title-{{ $slug }}" data-like-root>
+    <h2 class="eyebrow" id="like-title-{{ $slug }}">Smash a reaction. As many times as you like.</h2>
+    <div class="mt-4 flex flex-wrap gap-2">
+      {{ range $reactions }}
+        <button type="button" class="react-btn" data-react="{{ .key }}" data-emoji="{{ .emoji }}" data-label="{{ .label }}" aria-label="{{ .label }}">
+          <span class="react-emoji" aria-hidden="true">{{ .emoji }}</span>
+          <span class="react-count" data-count aria-hidden="true">0</span>
+        </button>
+      {{ end }}
     </div>
-    <div class="like-message hidden {{ if eq $placement "rail" }}absolute bottom-full right-0 mb-3 w-64{{ else }}mt-3 w-fit{{ end }} rounded-lg border border-line px-3 py-2 text-sm" id="like-message-{{ $id }}" {{ if eq $placement "footer" }}role="status"{{ end }}></div>
+    <div class="like-message hidden mt-3 w-fit rounded-lg border border-line px-3 py-2 text-sm" data-like-message role="status"></div>
   </section>
-  {{ end }}
-
-  <div class="like-celebration" id="like-celebration-{{ $slug }}" hidden>
-    <span class="like-celebration-heart" aria-hidden="true">❤️</span>
-    <p class="rounded-xl border border-line bg-panel px-5 py-3 text-center font-bold text-ink shadow-sm">Thanks for sharing feedback</p>
-  </div>
+  <section class="like-rail" id="like-section-{{ $slug }}-rail" aria-label="Reactions (quick access)" data-like-root>
+    <button type="button" class="react-btn like-rail-toggle" aria-label="Reactions" aria-expanded="false" aria-controls="like-rail-list-{{ $slug }}">
+      <span class="react-emoji like-rail-stack" data-rail-emoji aria-hidden="true"><span>❤️</span><span>🔥</span><span>🦀</span></span>
+      <span class="like-rail-total" data-rail-total aria-hidden="true">React</span>
+    </button>
+    <div class="like-rail-list" id="like-rail-list-{{ $slug }}">
+      {{ range $reactions }}
+        <button type="button" class="react-btn react-btn-stack" data-react="{{ .key }}" data-emoji="{{ .emoji }}" data-label="{{ .label }}" aria-label="{{ .label }}">
+          <span class="react-emoji" aria-hidden="true">{{ .emoji }}</span>
+          <span class="react-count" data-count aria-hidden="true">0</span>
+        </button>
+      {{ end }}
+    </div>
+  </section>
 
   <script>
     (() => {
       const slug = {{ $slug | jsonify | safeJS }};
       const apiBase = {{ (.Site.Params.likes.apiBase | default "/api") | jsonify | safeJS }};
-      const controls = [slug, `${slug}-rail`].map(id => ({
-        button: document.getElementById(`like-btn-${id}`),
-        heart: document.getElementById(`heart-${id}`),
-        spinner: document.getElementById(`spinner-${id}`),
-        count: document.getElementById(`count-${id}`),
-        message: document.getElementById(`like-message-${id}`),
-      }));
-      let pending = false;
-      let messageTimeout;
-      let celebrationTimeout;
-      const celebration = document.getElementById(`like-celebration-${slug}`);
+      const storageKey = "reacted:" + slug;
+      const buttons = [...document.querySelectorAll("[data-like-root] [data-react]")];
+      const messages = [...document.querySelectorAll("[data-like-message]")];
+      const rail = document.getElementById(`like-section-${slug}-rail`);
+      const toggle = rail.querySelector(".like-rail-toggle");
+      const railEmoji = toggle.querySelector("[data-rail-emoji]");
+      const railTotal = toggle.querySelector("[data-rail-total]");
+      const emojis = Object.fromEntries(buttons.map((button) => [button.dataset.react, button.dataset.emoji]));
+      const calm = matchMedia("(prefers-reduced-motion: reduce)");
+      const server = {};
+      const pending = {};
+      const capped = new Set();
+      const used = new Set(load());
+      const rand = (min, max) => min + Math.random() * (max - min);
+      const pick = (items) => items[Math.floor(Math.random() * items.length)];
+      const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+      let flushTimer;
+      let messageTimer;
+      let combo = { key: null, n: 0, at: 0 };
+      let layer;
+      let live = 0;
+      let hinting = false;
 
-      function celebrate() {
-        clearTimeout(celebrationTimeout);
-        celebration.hidden = false;
-        celebration.getAnimations({ subtree: true }).forEach(animation => {
-          animation.cancel();
-          animation.play();
-        });
-        celebrationTimeout = setTimeout(() => celebration.hidden = true, 2600);
+      function load() {
+        try {
+          return JSON.parse(localStorage.getItem(storageKey)) || [];
+        } catch {
+          return [];
+        }
       }
 
-      function loading(active) {
-        pending = active;
-        controls.forEach(({ button, heart, spinner }) => {
-          button.disabled = active;
-          heart.classList.toggle("hidden", active);
-          spinner.classList.toggle("hidden", !active);
+      function render() {
+        const count = (key) => (server[key] || 0) + (pending[key] || 0);
+        const keys = Object.keys(emojis);
+        const total = keys.reduce((sum, key) => sum + count(key), 0);
+        if (!hinting) {
+          const top = keys.filter((key) => count(key) > 0).sort((x, y) => count(y) - count(x)).slice(0, 3);
+          railEmoji.replaceChildren(...(top.length ? top : ["heart", "fire", "crab"]).map((key) => {
+            const chip = document.createElement("span");
+            chip.textContent = emojis[key];
+            return chip;
+          }));
+        }
+        railTotal.textContent = total ? compact.format(total) : "React";
+        toggle.setAttribute("aria-label", total ? `Reactions, ${total} so far` : "Reactions");
+        toggle.classList.toggle("is-used", used.size > 0);
+        buttons.forEach((button) => {
+          const key = button.dataset.react;
+          const n = count(key);
+          button.querySelector("[data-count]").textContent = compact.format(n);
+          button.setAttribute("aria-label", `${button.dataset.label}, ${n}`);
+          button.classList.toggle("is-used", used.has(key));
         });
       }
 
       function showMessage(text, kind) {
-        clearTimeout(messageTimeout);
-        controls.forEach(({ message }) => {
+        clearTimeout(messageTimer);
+        messages.forEach((message) => {
           message.textContent = text;
           message.classList.remove("hidden", "success", "error");
           message.classList.add(kind);
         });
-        messageTimeout = setTimeout(() => {
-          controls.forEach(({ message }) => message.classList.add("hidden"));
-        }, kind === "success" ? 3000 : 5000);
+        messageTimer = setTimeout(() => messages.forEach((message) => message.classList.add("hidden")), 4000);
       }
 
-      async function loadLikeCount() {
-        loading(true);
-        try {
-          const response = await fetch(`${apiBase}/likes/${slug}`);
-          const data = await response.json();
-          if (data.success) controls.forEach(({ count }) => count.textContent = data.total_likes);
-        } catch (error) {
-          console.error("Failed to load like count:", error);
-        } finally {
-          loading(false);
+      function spawn(char, x, y, size) {
+        if (live > 160) return null;
+        if (!layer) {
+          layer = document.createElement("div");
+          layer.className = "fx-layer";
+          layer.setAttribute("aria-hidden", "true");
+          document.body.append(layer);
         }
+        const el = document.createElement("span");
+        el.textContent = char;
+        el.style.cssText = `left:${x}px;top:${y}px;font-size:${size}px`;
+        layer.append(el);
+        live++;
+        return el;
       }
 
-      window.handleLike = async function(postSlug) {
-        if (postSlug !== slug || pending) return;
-        loading(true);
-        try {
-          const response = await fetch(`${apiBase}/like/${slug}`, { method: "POST" });
-          const data = await response.json();
-          if (!data.success) {
-            showMessage(data.message || "Could not like this post", "error");
-            return;
+      function fly(el, frames, options) {
+        if (!el) return;
+        el.animate(frames, { fill: "both", easing: "ease-out", ...options }).onfinish = () => {
+          el.remove();
+          live--;
+        };
+      }
+
+      const fx = {
+        heart(x, y, p) {
+          for (let i = 0; i < 3 + p; i++) {
+            const dx = rand(-90, 90);
+            const up = rand(160, 340);
+            fly(spawn(pick(["❤️", "💖", "💕", "💗"]), x, y, rand(18, 34)), [
+              { transform: "translate(-50%,-50%) scale(.3)", opacity: 1 },
+              { transform: `translate(calc(-50% + ${dx * 0.4}px),${-up * 0.5}px) scale(1.25) rotate(${rand(-20, 20)}deg)`, opacity: 1 },
+              { transform: `translate(calc(-50% + ${dx}px),${-up}px) scale(.9)`, opacity: 0 },
+            ], { duration: rand(900, 1500) });
           }
-          controls.forEach(({ count, heart, button }) => {
-            count.textContent = data.total_likes;
-            heart.setAttribute("fill", "currentColor");
-            button.classList.add("border-accent", "bg-accent-soft", "text-accent");
-          });
-          showMessage("Thanks for sharing feedback", "success");
-          celebrate();
-        } catch (error) {
-          console.error("Failed to like post:", error);
-          showMessage("Network error. Please try again.", "error");
-        } finally {
-          loading(false);
-        }
+        },
+        fire(x, y, p) {
+          for (let i = 0; i < 4 + p; i++) {
+            const dx = rand(-45, 45);
+            fly(spawn("🔥", x + rand(-20, 20), y, rand(16, 30)), [
+              { transform: "translate(-50%,-50%) scale(.6)", opacity: 1 },
+              { transform: `translate(calc(-50% + ${dx}px),${-rand(120, 280)}px) scale(${rand(1.4, 2.2)})`, opacity: 0 },
+            ], { duration: rand(550, 950), delay: i * 25 });
+          }
+        },
+        mindblown(x, y, p) {
+          for (let i = 0; i < 8 + 2 * p; i++) {
+            const angle = rand(0, Math.PI * 2);
+            const dist = rand(90, 280);
+            fly(spawn(pick(["🤯", "💥", "✨", "🧠", "⚡"]), x, y, rand(16, 32)), [
+              { transform: "translate(-50%,-50%) scale(.2)", opacity: 1 },
+              { transform: `translate(calc(-50% + ${Math.cos(angle) * dist}px),calc(-50% + ${Math.sin(angle) * dist}px)) scale(1.2) rotate(${rand(-180, 180)}deg)`, opacity: 0 },
+            ], { duration: rand(600, 1100), easing: "cubic-bezier(.1,.8,.2,1)" });
+          }
+        },
+        crab(x, y, p) {
+          for (let i = 0; i < Math.min(1 + Math.floor(p / 2), 6); i++) {
+            const right = Math.random() < 0.5;
+            const from = right ? -60 : innerWidth + 60;
+            const to = right ? innerWidth + 60 : -60;
+            const steps = 14;
+            const frames = Array.from({ length: steps + 1 }, (_, s) => ({
+              transform: `translate(${from + ((to - from) * s) / steps}px,${s % 2 ? -14 : 0}px) rotate(${s % 2 ? 12 : -12}deg)`,
+            }));
+            fly(spawn("🦀", 0, innerHeight - rand(48, 110), rand(26, 44)), frames, { duration: rand(1800, 3200), delay: i * 140, easing: "linear" });
+          }
+        },
+        lol(x, y, p) {
+          for (let i = 0; i < 3 + p; i++) {
+            const dx = rand(-220, 220);
+            const up = rand(120, 300);
+            const el = spawn(pick(["😂", "🤣", "😹"]), x, y, rand(20, 36));
+            fly(el, [
+              { transform: "translate(-50%,-50%) rotate(0)", opacity: 1, easing: "cubic-bezier(.2,.7,.4,1)" },
+              { transform: `translate(calc(-50% + ${dx * 0.5}px),${-up}px) rotate(${rand(-200, 200)}deg)`, opacity: 1, easing: "cubic-bezier(.6,0,.9,.4)" },
+              { transform: `translate(calc(-50% + ${dx}px),${innerHeight - y + 60}px) rotate(${rand(-520, 520)}deg)`, opacity: 1 },
+            ], { duration: rand(1100, 1700), easing: "linear" });
+          }
+        },
+        rocket(x, y, p) {
+          for (let i = 0; i < 1 + Math.floor(p / 4); i++) {
+            const dx = rand(80, 360) * (Math.random() < 0.5 ? -1 : 1);
+            const dy = -(y + 80);
+            const duration = rand(800, 1200);
+            const delay = i * 120;
+            fly(spawn("🚀", x, y, rand(28, 40)), [
+              { transform: `translate(-50%,-50%) rotate(${dx > 0 ? 0 : -90}deg) scale(.8)` },
+              { transform: `translate(calc(-50% + ${dx}px),${dy}px) rotate(${dx > 0 ? 0 : -90}deg) scale(1.3)` },
+            ], { duration, delay, easing: "cubic-bezier(.5,0,.9,.4)" });
+            for (let t = 1; t <= 6; t++) {
+              const k = (t / 7) ** 2;
+              fly(spawn(pick(["✨", "💨", "⭐"]), x + dx * k, y + dy * k, rand(12, 20)), [
+                { transform: "translate(-50%,-50%) scale(1)", opacity: 0 },
+                { transform: "translate(-50%,-50%) scale(1)", opacity: 1, offset: 0.1 },
+                { transform: `translate(-50%,${rand(20, 60)}px) scale(.4)`, opacity: 0 },
+              ], { duration: 700, delay: delay + duration * Math.sqrt(k) });
+            }
+          }
+        },
+        party(x, y, p, chars = ["🎉", "🎊", "✨", "🥳", "🎈"]) {
+          for (let i = 0; i < Math.min(10 + 3 * p, 44); i++) {
+            const sway = rand(-120, 120);
+            fly(spawn(pick(chars), rand(0, innerWidth), -40, rand(16, 34)), [
+              { transform: "translate(0,0) rotate(0)", opacity: 1 },
+              { transform: `translate(${sway}px,${innerHeight * 0.7}px) rotate(${rand(-360, 360)}deg)`, opacity: 1 },
+              { transform: `translate(${sway * 1.4}px,${innerHeight + 80}px) rotate(${rand(-720, 720)}deg)`, opacity: 0.6 },
+            ], { duration: rand(1400, 2800), delay: rand(0, 400), easing: "cubic-bezier(.3,0,.8,.6)" });
+          }
+        },
+        coffee(x, y, p) {
+          for (let i = 0; i < 2 + Math.floor(p / 2); i++) {
+            const sway = rand(14, 34) * (i % 2 ? 1 : -1);
+            fly(spawn(pick(["☕", "♨️", "💤", "🍪"]), x + rand(-24, 24), y, rand(18, 30)), [
+              { transform: "translate(-50%,-50%) scale(.6)", opacity: 0 },
+              { transform: `translate(calc(-50% + ${sway}px),-70px) scale(1)`, opacity: 1 },
+              { transform: `translate(calc(-50% - ${sway}px),-150px) scale(1.1)`, opacity: 0.8 },
+              { transform: `translate(calc(-50% + ${sway}px),-240px) scale(1.2)`, opacity: 0 },
+            ], { duration: rand(1800, 2600), delay: i * 120, easing: "ease-in-out" });
+          }
+        },
       };
 
-      if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", loadLikeCount);
-      } else {
-        loadLikeCount();
+      const milestones = {
+        10: "Combo ×10. Warming up.",
+        25: "×25. The button can take it.",
+        50: "×50. Are you okay?",
+        100: "×100. Absolute legend.",
+        250: "×250. Seek help. Or keep going.",
+      };
+
+      function badge(x, y, n) {
+        const el = spawn(`×${n}`, x, y - 34, Math.min(14 + n, 54));
+        if (!el) return;
+        el.className = "fx-combo";
+        fly(el, [
+          { transform: "translate(-50%,-50%) scale(.5) rotate(-8deg)", opacity: 1 },
+          { transform: "translate(-50%,-120%) scale(1.15) rotate(6deg)", opacity: 1, offset: 0.3 },
+          { transform: "translate(-50%,-220%) scale(1)", opacity: 0 },
+        ], { duration: 700 });
       }
+
+      function milestone(emoji, text) {
+        const el = spawn(emoji, innerWidth / 2, innerHeight / 2, Math.min(innerWidth * 0.3, 220));
+        fly(el, [
+          { transform: "translate(-50%,-50%) scale(.2) rotate(-12deg)", opacity: 0 },
+          { transform: "translate(-50%,-50%) scale(1.1) rotate(6deg)", opacity: 1, offset: 0.3 },
+          { transform: "translate(-50%,-50%) scale(1) rotate(0)", opacity: 1, offset: 0.7 },
+          { transform: "translate(-50%,-50%) scale(1.5)", opacity: 0 },
+        ], { duration: 1800, easing: "cubic-bezier(.2,.8,.2,1)" });
+        fx.party(0, 0, 12, [emoji, "✨", "🎉"]);
+        document.querySelector("main")?.animate(
+          Array.from({ length: 9 }, (_, i) => ({ transform: i % 8 ? `translate(${rand(-6, 6)}px,${rand(-4, 4)}px) rotate(${rand(-0.4, 0.4)}deg)` : "none" })),
+          { duration: 450 },
+        );
+        showMessage(text, "success");
+      }
+
+      function react(button) {
+        const key = button.dataset.react;
+        const now = performance.now();
+        combo = combo.key === key && now - combo.at < 1500 ? { key, n: combo.n + 1, at: now } : { key, n: 1, at: now };
+        if (!capped.has(key)) {
+          pending[key] = (pending[key] || 0) + 1;
+          clearTimeout(flushTimer);
+          if (pending[key] >= 50) flush();
+          else flushTimer = setTimeout(flush, 700);
+        }
+        if (!used.has(key)) {
+          used.add(key);
+          try {
+            localStorage.setItem(storageKey, JSON.stringify([...used]));
+          } catch {}
+        }
+        render();
+        if (calm.matches) {
+          if (milestones[combo.n]) showMessage(milestones[combo.n], "success");
+          return;
+        }
+        const rect = button.getBoundingClientRect();
+        const x = rect.left + rect.width / 2;
+        const y = rect.top + rect.height / 2;
+        const tilt = rand(-10, 10);
+        button.animate([
+          { transform: "scale(1)" },
+          { transform: `scale(${Math.min(1.2 + combo.n * 0.01, 1.5)}) rotate(${tilt}deg)` },
+          { transform: "scale(.94)" },
+          { transform: "scale(1)" },
+        ], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
+        fx[key](x, y, Math.min(combo.n, 12));
+        if (combo.n > 1) badge(x, y, combo.n);
+        if (milestones[combo.n]) milestone(button.dataset.emoji, milestones[combo.n]);
+      }
+
+      function apply(data) {
+        if (!data.success) return;
+        Object.keys(server).forEach((key) => delete server[key]);
+        Object.assign(server, data.reactions || { heart: data.total_likes });
+      }
+
+      async function flush() {
+        clearTimeout(flushTimer);
+        for (const [key, count] of Object.entries(pending)) {
+          if (!count) continue;
+          pending[key] = 0;
+          try {
+            const response = await fetch(`${apiBase}/like/${slug}`, {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ reaction: key, count }),
+            });
+            const data = await response.json();
+            if (!data.success) throw new Error(data.message);
+            apply(data);
+            if (data.capped && !capped.has(key)) {
+              capped.add(key);
+              showMessage("You maxed that one out for this hour. Keep smashing, it just stops counting.", "success");
+            }
+          } catch (error) {
+            console.error("Failed to send reactions:", error);
+            showMessage("Could not save that one. The fireworks were real though.", "error");
+          }
+          render();
+        }
+      }
+
+      addEventListener("pagehide", () => {
+        for (const [key, count] of Object.entries(pending)) {
+          if (!count) continue;
+          pending[key] = 0;
+          navigator.sendBeacon?.(`${apiBase}/like/${slug}`, new Blob([JSON.stringify({ reaction: key, count })], { type: "application/json" }));
+        }
+      });
+
+      buttons.forEach((button) => button.addEventListener("click", () => react(button)));
+      render();
+      fetch(`${apiBase}/likes/${slug}`)
+        .then((response) => response.json())
+        .then((data) => {
+          apply(data);
+          render();
+        })
+        .catch((error) => console.error("Failed to load reactions:", error));
+
+      const footerLike = document.getElementById(`like-section-${slug}`);
+      const blockers = new Set();
+      let scrolled = false;
+      let observed = !("IntersectionObserver" in window);
+      let hinted = false;
+      const open = (state) => {
+        rail.classList.toggle("is-open", state);
+        toggle.setAttribute("aria-expanded", String(state));
+      };
+      const hint = () => {
+        if (calm.matches) return;
+        try {
+          if (localStorage.getItem("reactions:hint")) return;
+          localStorage.setItem("reactions:hint", "1");
+        } catch {
+          return;
+        }
+        const queue = Object.values(emojis);
+        const tick = () => {
+          const emoji = queue.shift();
+          if (!emoji || rail.classList.contains("is-open")) {
+            hinting = false;
+            render();
+            return;
+          }
+          hinting = true;
+          railEmoji.textContent = emoji;
+          railEmoji.animate([{ transform: "scale(.6) rotate(-14deg)" }, { transform: "scale(1.25)" }, { transform: "none" }], { duration: 220 });
+          setTimeout(tick, 240);
+        };
+        setTimeout(tick, 1200);
+      };
+      const update = () => {
+        const show = scrolled && observed && blockers.size === 0;
+        rail.classList.toggle("is-visible", show);
+        if (!show) return open(false);
+        if (hinted) return;
+        hinted = true;
+        hint();
+      };
+      const onScroll = () => {
+        if (scrollY < 320) return;
+        scrolled = true;
+        removeEventListener("scroll", onScroll);
+        update();
+      };
+      toggle.addEventListener("click", () => open(!rail.classList.contains("is-open")));
+      setInterval(() => {
+        if (calm.matches || hinting || document.hidden) return;
+        if (!rail.classList.contains("is-visible") || rail.classList.contains("is-open") || rail.matches(":hover")) return;
+        [...railEmoji.children].forEach((chip, i) => chip.animate([
+          { transform: "none" },
+          { transform: "translateY(-9px) rotate(-12deg) scale(1.15)" },
+          { transform: "translateY(0) rotate(8deg)" },
+          { transform: "none" },
+        ], { duration: 520, delay: i * 130, easing: "cubic-bezier(.3,.7,.3,1)" }));
+      }, 12000);
+      rail.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape" || !rail.classList.contains("is-open")) return;
+        open(false);
+        toggle.focus();
+      });
+      rail.addEventListener("focusout", (event) => {
+        if (event.relatedTarget && !rail.contains(event.relatedTarget)) open(false);
+      });
+      document.addEventListener("pointerdown", (event) => {
+        if (!rail.contains(event.target)) open(false);
+      });
+      const watch = () => {
+        const observer = new IntersectionObserver((entries) => {
+          entries.forEach((entry) => blockers[entry.isIntersecting ? "add" : "delete"](entry.target));
+          observed = true;
+          update();
+        });
+        [footerLike, document.querySelector("body > div > footer")].forEach((target) => target && observer.observe(target));
+      };
+      if (observed) update();
+      else if (document.readyState === "loading") addEventListener("DOMContentLoaded", watch);
+      else watch();
+      addEventListener("scroll", onScroll, { passive: true });
+      onScroll();
     })();
   </script>
 {{ end }}

@@ -1,0 +1,10 @@
+{{- $css := resources.Get "css/ax50.css" -}}
+{{- $js := resources.Get "js/ax50.js" -}}
+{{- if not hugo.IsServer -}}
+  {{- $css = $css | minify -}}
+  {{- $js = $js | minify -}}
+{{- end -}}
+{{- $css = $css | fingerprint -}}
+{{- $js = $js | fingerprint -}}
+<link rel="stylesheet" href="{{ $css.RelPermalink }}" integrity="{{ $css.Data.Integrity }}">
+<script defer src="{{ $js.RelPermalink }}" integrity="{{ $js.Data.Integrity }}"></script>

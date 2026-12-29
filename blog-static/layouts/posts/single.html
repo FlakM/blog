@@ -2,17 +2,45 @@
   {{ .Title }} · {{ .Site.Title }}
 {{ end }}
 {{ define "content" }}
-  <section class="mx-auto max-w-3xl px-5 pb-16 pt-14 sm:px-8 sm:pt-24">
-    <article>
-      <header class="mb-12 sm:mb-16">
-        <div class="flex items-center gap-3 font-mono text-xs uppercase tracking-[0.16em] text-accent">
-          <span class="h-px w-8 bg-accent"></span>
-          Technical note
-        </div>
-        <h1 class="mt-6 text-balance text-[2.75rem] font-black leading-[0.98] tracking-[-0.055em] text-ink-strong sm:text-6xl lg:text-7xl">
-          <a href="{{ .Permalink | safeURL }}">{{ .Title }}</a>
-        </h1>
-        <div class="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3 text-sm text-muted">
+  {{ $ax50 := .Params.ax50_deck }}
+  {{ $page := . }}
+  {{ $hidden := apply (site.Params.hiddenTags | default slice) "lower" "." }}
+  {{ $tags := slice }}
+  {{ range .GetTerms "tags" }}
+    {{ if not (in $hidden (lower .LinkTitle)) }}{{ $tags = $tags | append . }}{{ end }}
+  {{ end }}
+  {{ $toc := or (.HasShortcode "toc") (and (ne .Params.toc false) (gt .WordCount 1200)) }}
+  {{ $toc = and $toc (ge (len (findRE `<li` .TableOfContents)) 3) }}
+  <section class="mx-auto max-w-3xl px-5 pb-16 pt-12 sm:px-8 sm:pt-16{{ if $ax50 }} ax-story{{ end }}">
+    <article{{ with .Params.lang }} lang="{{ . }}"{{ end }}>
+      <header class="mb-10 sm:mb-12">
+        {{ $kicker := false }}
+        {{ range first 1 (.GetTerms "series") }}
+          {{ $series := partial "series/ordered.html" . }}
+          {{ $label := .LinkTitle }}
+          {{ if and $series.ordered (gt (len $series.pages) 1) }}
+            {{ range $index, $item := $series.pages }}
+              {{ if eq $item $page }}{{ $label = printf "%s · Part %d of %d" $label (add $index 1) (len $series.pages) }}{{ end }}
+            {{ end }}
+          {{ end }}
+          {{ $kicker = dict "url" .RelPermalink "label" $label }}
+        {{ end }}
+        {{ if not $kicker }}
+          {{ range first 1 $tags }}{{ $kicker = dict "url" .RelPermalink "label" .LinkTitle }}{{ end }}
+        {{ end }}
+        {{ with $kicker }}
+          <p class="eyebrow flex items-center gap-3">
+            <span class="h-px w-8 shrink-0 bg-accent" aria-hidden="true"></span>
+            <a href="{{ .url }}" class="inline-flex min-h-9 items-center underline decoration-transparent underline-offset-4 transition-colors hover:decoration-accent">{{ .label }}</a>
+          </p>
+        {{ end }}
+        <h1 class="page-title mt-5">{{ .Title }}</h1>
+        {{ if not $ax50 }}{{ with .Description | default .Params.summary }}<p class="lede mt-5 line-clamp-3">{{ . | markdownify | plainify | htmlUnescape }}</p>{{ end }}{{ end }}
+        {{ if $ax50 }}
+          <p class="ax-deck">{{ $ax50 }}</p>
+          {{ partial "ax50/router.html" . }}
+        {{ end }}
+        <div class="mt-7 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-muted">
           <time datetime="{{ .Date.Format "2006-01-02T15:04:05Z07:00" }}" class="inline-flex items-center gap-2">
             <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v14H4V6a1 1 0 0 1 1-1Z"/></svg>
             {{ .Date | time.Format (.Site.Params.dateFormat | default "January 2, 2006") }}
@@ -21,31 +49,41 @@
             <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
             {{ .ReadingTime }} min read
           </span>
+          {{ with .Params.lang }}
+            <span class="rounded-md border border-line px-1.5 py-0.5 font-mono text-xs font-semibold uppercase"><span class="sr-only">Language: </span>{{ . }}</span>
+          {{ end }}
           {{ $slug := .File.TranslationBaseName }}
           {{ with .Params.slug }}{{ $slug = . }}{{ end }}
-          <a href="#discussion-section-{{ $slug }}" class="inline-flex items-center gap-2 transition-colors hover:text-accent">
+          <a href="#discussion-section-{{ $slug }}" data-discussion-jump{{ if not .Params.discussion_links }} hidden{{ end }} class="inline-flex min-h-9 items-center gap-2 transition-colors hover:text-accent">
             <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z"/></svg>
             Discuss
           </a>
         </div>
-        <div class="mt-5 flex flex-wrap gap-2">
-          {{ range .GetTerms "tags" }}
-            <a href="{{ .RelPermalink }}" class="rounded-full border border-line px-3 py-1 text-xs font-semibold text-muted transition-colors hover:border-accent hover:bg-accent-soft hover:text-accent">{{ .LinkTitle }}</a>
-          {{ end }}
-        </div>
+        {{ with $tags }}
+          <ul class="mt-4 flex flex-wrap gap-2" role="list" aria-label="Tags">
+            {{ range . }}
+              <li><a href="{{ .RelPermalink }}" class="chip">{{ .LinkTitle | lower }}</a></li>
+            {{ end }}
+          </ul>
+        {{ end }}
       </header>
 
-      <div class="prose-blog">
-        {{ if .Params.featuredImage }}
-          <img src="{{ .Params.featuredImage | relURL }}" alt="Featured image">
-        {{ end }}
-        {{ .Content }}
+      <div class="relative">
+        {{ if $toc }}{{ partial "posts/toc.html" . }}{{ end }}
+        <div class="prose-blog">
+          {{ with .Params.featuredImage }}
+            {{ partial "posts/image.html" (dict "src" . "alt" "" "page" $page) }}
+          {{ end }}
+          {{ .Content }}
+        </div>
       </div>
+      <p class="meta mt-12 flex items-center gap-3" aria-hidden="true"><span class="h-px w-8 bg-line"></span>EOF</p>
       <footer>
+        {{ partial "posts/series.html" . }}
+        {{ partial "posts/next-reads.html" . }}
         {{ partial "posts/likes.html" . }}
         {{ partial "posts/discussions.html" . }}
         {{ partial "posts/fediverse.html" . }}
-        {{ partial "posts/series.html" . }}
       </footer>
     </article>
     {{ partial "posts/math.html" . }}

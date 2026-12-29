@@ -1,0 +1,11 @@
+{{ $ordered := gt (len .Pages) 0 }}
+{{ range .Pages }}
+  {{ $numbered := false }}
+  {{ with .File }}
+    {{ if or (findRE `^\d` .LogicalName 1) (findRE `^\d` (path.Base .Dir) 1) }}{{ $numbered = true }}{{ end }}
+  {{ end }}
+  {{ if not $numbered }}{{ $ordered = false }}{{ end }}
+{{ end }}
+{{ $pages := .Pages.ByDate }}
+{{ if $ordered }}{{ $pages = sort .Pages "File.Path" }}{{ end }}
+{{ return dict "pages" $pages "ordered" $ordered }}

@@ -1,0 +1,101 @@
+{{ define "title" }}{{ .Title }} · {{ .Site.Title }}{{ end }}
+{{ define "content" }}
+  {{ $link := "text-accent underline decoration-accent/30 decoration-1 underline-offset-4 transition-colors hover:decoration-accent" }}
+  {{ $h2 := "text-2xl font-extrabold tracking-[-0.025em] text-ink-strong" }}
+  {{ $row := "grid gap-x-6 gap-y-1.5 border-t border-line py-6 sm:grid-cols-[8.5rem_1fr]" }}
+  {{ $github := "" }}
+  {{ range where .Site.Params.social "name" "Github" }}{{ $github = .url }}{{ end }}
+  <article class="mx-auto max-w-4xl px-5 py-12 sm:px-8 sm:py-16">
+    <header>
+      <img src="{{ .Site.Params.avatarurl | relURL }}" alt="" width="56" height="56" class="size-14 rounded-xl border border-line object-cover">
+      {{ with .Params.eyebrow }}<p class="eyebrow mt-6 leading-relaxed">{{ . }}</p>{{ end }}
+      <h1 class="page-title mt-4">{{ .Title }}</h1>
+      {{ range $i, $p := .Params.lede }}
+        <p class="lede {{ cond (eq $i 0) "mt-5 text-ink" "mt-3" }}">{{ $p }}</p>
+      {{ end }}
+      {{ partial "hire-cta.html" (dict "class" "mt-7") }}
+    </header>
+
+    {{ with .Params.strengths }}
+      <section class="mt-16" aria-labelledby="strengths-heading">
+        <h2 id="strengths-heading" class="{{ $h2 }}">What I bring</h2>
+        <ul class="mt-6 grid gap-4 sm:grid-cols-2" role="list">
+          {{ range . }}
+            <li class="rounded-xl border border-line bg-panel p-5 sm:p-6">
+              <h3 class="text-lg font-bold leading-snug tracking-[-0.02em] text-ink-strong">{{ .title }}</h3>
+              <p class="mt-2 text-[0.95rem] leading-relaxed text-muted">{{ .text }}</p>
+            </li>
+          {{ end }}
+        </ul>
+      </section>
+    {{ end }}
+
+    {{ with .Params.evidence }}
+      <section class="mt-16" aria-labelledby="evidence-heading">
+        <h2 id="evidence-heading" class="{{ $h2 }}">Evidence</h2>
+        <p class="mt-3 max-w-[38rem] leading-relaxed text-muted">I write down what I find. These show how I work better than a list of adjectives.</p>
+        <div class="mt-6 border-b border-line">
+          {{ range $item := . }}
+            {{ $target := site.GetPage .page }}
+            {{ if not $target }}{{ errorf "hire_me: evidence page %q not found" .page }}{{ end }}
+            {{ with $target }}
+              <article class="{{ $row }}">
+                <p class="eyebrow sm:pt-1.5">{{ $item.label }}</p>
+                <div class="min-w-0">
+                  <h3 class="text-balance text-lg font-bold leading-snug tracking-[-0.02em] text-ink-strong sm:text-xl">
+                    <a href="{{ .RelPermalink }}" class="py-2 transition-colors hover:text-accent">{{ .Title }}</a>
+                  </h3>
+                  <p class="mt-2 text-[0.95rem] leading-relaxed text-muted">{{ $item.text }}</p>
+                  <p class="meta mt-2">
+                    {{ if .IsPage }}{{ .Date.Format "2006" }} · {{ .ReadingTime }} min read{{ else }}Series · {{ len .Pages }} parts{{ end }}
+                  </p>
+                </div>
+              </article>
+            {{ end }}
+          {{ end }}
+        </div>
+        <p class="mt-5 leading-relaxed text-muted">
+          More in <a href="{{ "posts/" | relLangURL }}" class="{{ $link }} inline-flex min-h-9 items-center font-semibold">all writing</a>{{ with $github }}, and the code is on <a href="{{ . | safeURL }}" class="{{ $link }} inline-flex min-h-9 items-center font-semibold">GitHub</a>{{ end }}.
+        </p>
+      </section>
+    {{ end }}
+
+    {{ with .Params.experience }}
+      <section class="mt-16" aria-labelledby="experience-heading">
+        <h2 id="experience-heading" class="{{ $h2 }}">Experience</h2>
+        <p class="mt-3 max-w-[38rem] leading-relaxed text-muted">Writing software professionally since 2015.</p>
+        <div class="mt-6 border-b border-line">
+          {{ range . }}
+            <article class="{{ $row }}">
+              <p class="meta sm:pt-1.5">{{ .years }}</p>
+              <div class="min-w-0">
+                <h3 class="text-lg font-bold leading-snug tracking-[-0.02em] text-ink-strong">{{ .role }} <span class="font-medium text-muted">· {{ .company }}</span></h3>
+                <p class="mt-2 max-w-[38rem] text-[0.95rem] leading-relaxed text-muted">{{ .text }}</p>
+              </div>
+            </article>
+          {{ end }}
+        </div>
+        {{ with $.Params.education }}<p class="mt-5 max-w-[38rem] leading-relaxed text-muted"><span class="font-semibold text-ink">Education.</span> {{ . }}</p>{{ end }}
+      </section>
+    {{ end }}
+
+    {{ with .Content }}
+      <section class="mt-16" aria-labelledby="work-heading">
+        <h2 id="work-heading" class="{{ $h2 }}">How I work</h2>
+        <div class="prose-blog mt-6">{{ . }}</div>
+      </section>
+    {{ end }}
+
+    <section class="mt-16 rounded-2xl border border-line bg-panel p-6 sm:p-8" aria-labelledby="contact-heading">
+      <h2 id="contact-heading" class="{{ $h2 }}">Get in touch</h2>
+      <p class="mt-3 max-w-[38rem] leading-relaxed text-muted">Tell me what you're building and where it hurts. Email is the best way to reach me.</p>
+      {{ partial "hire-cta.html" (dict "class" "mt-6") }}
+      <p class="mt-4 flex flex-wrap items-center gap-x-5 text-muted">
+        <span>Also on</span>
+        {{ range sort (where .Site.Params.social "name" "in" (slice "Github" "Mastodon")) "weight" }}
+          <a href="{{ .url | safeURL }}"{{ with .rel }} rel="{{ . }}"{{ end }} class="{{ $link }} inline-flex min-h-11 items-center font-semibold">{{ cond (eq .name "Github") "GitHub" .name }}</a>
+        {{ end }}
+      </p>
+    </section>
+  </article>
+{{ end }}

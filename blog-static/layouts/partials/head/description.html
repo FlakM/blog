@@ -1,0 +1,2 @@
+{{- $d := .Description | default .Summary | default site.Params.description -}}
+{{- return ($d | plainify | replaceRE ` \(opens in a new tab\)` "" | htmlUnescape | replaceRE "\\s+" " " | strings.TrimSpace | truncate 160) -}}

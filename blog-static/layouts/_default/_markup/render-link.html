@@ -1,1 +1,2 @@
-<a href="{{ .Destination | safeURL }}"{{ with .Title }} title="{{ . }}"{{ end }}{{ if findRE "^(https?:)?//" (lower .Destination) }} target="_blank" rel="noopener"{{ end }}>{{ .Text | safeHTML }}</a>
+{{- $external := findRE "^(https?:)?//" (lower .Destination) -}}
+<a href="{{ .Destination | safeURL }}"{{ with .Title }} title="{{ . }}"{{ end }}{{ if $external }} target="_blank" rel="noopener"{{ end }}>{{ .Text | safeHTML }}{{ if $external }}<span class="sr-only"> (opens in a new tab)</span>{{ end }}</a>

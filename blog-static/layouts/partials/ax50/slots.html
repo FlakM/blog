@@ -1,0 +1,60 @@
+{{/* Three firmware slots and the trial boot that falls back by itself. Usage: {{< ax50 "slots" >}} */}}
+<figure class="ax ax-slots" data-ax="slots">
+  <div class="ax-head">
+    <span class="ax-title">What if C hangs?</span>
+    <div class="ax-controls" data-ax-controls hidden>
+      <fieldset class="ax-seg" data-ax-outcome>
+        <legend>Outcome of the trial boot</legend>
+        <label><input type="radio" name="ax-slots-outcome" value="hang" checked><span>It hangs</span></label>
+        <label><input type="radio" name="ax-slots-outcome" value="ok"><span>It boots</span></label>
+      </fieldset>
+    </div>
+  </div>
+  <div class="ax-body">
+    <div class="ax-slots-grid">
+      {{ range $key, $label := dict "A" "TP-Link stock" "B" "Linux 6.12" "C" "Linux 6.18" }}
+        <div class="ax-slot" data-slot="{{ $key }}">
+          <svg class="ax-flash" viewBox="0 0 154 94" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="2.5" aria-hidden="true">
+            <path d="M25 14h104M25 80h104" stroke-dasharray="6 10" stroke-linecap="butt" stroke-width="16"/>
+            <path d="M16 17Q67 14 137 16L139 76Q73 80 15 77Z" fill="var(--canvas)"/>
+            <path d="M18 22L20 72 135 73 133 20Z" opacity=".3" stroke-width="1"/>
+            <circle cx="27" cy="29" r="2" fill="currentColor"/>
+            <g class="ax-asleep">
+              <path d="M50 46q7 6 14 0m24 0q7 6 14 0m-29 12h6"/>
+              <path d="M106 32l7-1-6 8 8-1m1-14 10-1-9 10 10-1" stroke-width="1.8"/>
+            </g>
+            <g class="ax-awake">
+              <path d="M53 45q4-14 11 0m24 0q6-14 11 0m-31 7q8 17 17 0" stroke-width="3.5"/>
+              <path d="M7 25l-5-3m8-5-4-7m137 12 7-6m-5 15 6-1"/>
+              <path d="M50 51l-2 4m7-4-2 4m52-4-2 4m-3-4-2 4" stroke="var(--ax-hot)" stroke-width="2"/>
+            </g>
+            <g class="ax-busy">
+              <path d="M54 35l11 6-11 5m45-11-11 6 11 5m-29 1h13"/>
+              <path d="M34 61h86" stroke-width="10" stroke-dasharray="5 4" stroke-linecap="butt"/>
+            </g>
+            <path class="ax-crashed" d="M51 36l12 12m0-12L51 48m39-12 12 12m0-12L90 48M66 60q10-11 20 0"/>
+          </svg>
+          <h4>Slot {{ $key }}</h4>
+          <small>{{ $label }}</small>
+          <div class="ax-badges"></div>
+        </div>
+      {{ end }}
+    </div>
+    <ol class="ax-steps">
+      <li data-n="1" data-running="B" data-default="B" data-writing="C"><code>install</code> writes and verifies C while B runs. B is still set to boot.</li>
+      <li data-n="2" data-running="B" data-default="C"><code>trial</code> tells U-Boot to try C once, then restarts the router.</li>
+      <li data-n="3" data-running="C" data-default="B" data-trial="C">U-Boot saves B as the next boot, then starts C. C arms the watchdog.</li>
+      <li data-n="4" data-when="hang" data-default="B" data-crashed="C"><strong>If C hangs,</strong> nothing feeds the watchdog. It counts down to zero.</li>
+      <li data-n="5" data-when="hang" data-running="B" data-default="B" data-crashed="C">The watchdog resets the chip. U-Boot reads the saved command and starts B.</li>
+      <li data-n="4" data-when="ok" data-running="C" data-default="B" data-trial="C"><strong>If C boots,</strong> I run the network tests. A reboot now would still take me back to B.</li>
+      <li data-n="5" data-when="ok" data-running="C" data-default="C">I run <code>promote</code>. C keeps running. On its next boot it can earn another one.</li>
+    </ol>
+    <div class="sr-only" role="status" aria-atomic="true"></div>
+    <div class="ax-controls ax-nav" data-ax-controls hidden>
+      <button type="button" class="ax-btn" data-ax-prev>← Back</button>
+      <div class="ax-progress"></div>
+      <button type="button" class="ax-btn" data-ax-next>Next →</button>
+    </div>
+  </div>
+  <figcaption><span data-ax-controls hidden>Watch the “Next boot” label. </span>U-Boot saves B as the fallback before it starts C.</figcaption>
+</figure>

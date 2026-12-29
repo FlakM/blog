@@ -1,6 +1,7 @@
 {{ $currentPageUrl := .RelPermalink }}
 {{ range .GetTerms "series" }}
-  {{ $pages := sort .Pages "File.Path" }}
+  {{ $series := partial "series/ordered.html" . }}
+  {{ $pages := $series.pages }}
   {{ if gt (len $pages) 1 }}
     {{ $position := 0 }}
     {{ range $index, $page := $pages }}
@@ -10,20 +11,24 @@
     <nav class="mt-16 rounded-2xl border border-line bg-panel p-6 sm:p-8" aria-labelledby="{{ $headingID }}">
       <div class="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-6">
         <div>
-          <p class="font-mono text-xs uppercase tracking-[0.16em] text-accent">Part {{ $position }} of {{ len $pages }}</p>
-          <h2 id="{{ $headingID }}" class="mt-2 text-balance text-2xl font-black tracking-[-0.03em] text-ink-strong">
+          <p class="eyebrow">{{ if $series.ordered }}Part {{ $position }} of {{ len $pages }}{{ else }}{{ len $pages }} notes in this series{{ end }}</p>
+          <h2 id="{{ $headingID }}" class="mt-2 text-balance text-2xl font-bold tracking-[-0.02em] text-ink-strong">
             <a href="{{ .RelPermalink }}" class="transition-colors hover:text-accent">{{ .LinkTitle }}</a>
           </h2>
         </div>
-        <a href="{{ .RelPermalink }}" class="text-sm font-bold text-accent">View series</a>
+        <a href="{{ .RelPermalink }}" class="inline-flex min-h-9 items-center text-sm font-bold text-accent">View series</a>
       </div>
-      <ol class="mt-5 space-y-2">
+      <ol class="mt-5 space-y-2" role="list">
         {{ range $index, $page := $pages }}
           {{ $current := eq $page.RelPermalink $currentPageUrl }}
           <li>
             <a href="{{ $page.RelPermalink }}" class="group grid grid-cols-[2rem_1fr] items-start gap-3 rounded-xl px-3 py-3 transition-colors hover:bg-accent-soft{{ if $current }} bg-panel-raised{{ end }}"{{ if $current }} aria-current="page"{{ end }}>
-              <span class="grid size-8 place-items-center rounded-full border font-mono text-xs font-bold {{ if $current }}border-accent bg-accent text-canvas{{ else }}border-line text-muted group-hover:border-accent group-hover:text-accent{{ end }}">{{ printf "%02d" (add $index 1) }}</span>
-              <span class="pt-1 text-sm font-semibold leading-relaxed {{ if $current }}text-ink-strong{{ else }}text-ink group-hover:text-accent{{ end }}">{{ $page.Title }}{{ if $current }} <span class="ml-2 font-mono text-[0.65rem] uppercase tracking-[0.12em] text-accent">Current</span>{{ end }}</span>
+              {{ if $series.ordered }}
+                <span class="grid size-8 place-items-center rounded-full border font-mono text-xs font-bold {{ if $current }}border-accent bg-accent text-canvas{{ else }}border-line text-muted group-hover:border-accent group-hover:text-accent{{ end }}">{{ printf "%02d" (add $index 1) }}</span>
+              {{ else }}
+                <span class="grid size-8 place-items-center" aria-hidden="true"><span class="size-2 rounded-full {{ if $current }}bg-accent{{ else }}border border-muted group-hover:border-accent{{ end }}"></span></span>
+              {{ end }}
+              <span class="pt-1 text-sm font-semibold leading-relaxed {{ if $current }}text-ink-strong{{ else }}text-ink group-hover:text-accent{{ end }}">{{ $page.Title }}{{ if $current }} <span class="ml-2 font-mono text-xs uppercase tracking-[0.12em] text-accent">Current</span>{{ end }}</span>
             </a>
           </li>
         {{ end }}

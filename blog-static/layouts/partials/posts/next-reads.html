@@ -1,0 +1,48 @@
+{{ $page := . }}
+{{ $next := false }}
+{{ $first := false }}
+{{ $seriesTitle := "" }}
+{{ range first 1 (.GetTerms "series") }}
+  {{ $series := partial "series/ordered.html" . }}
+  {{ if and $series.ordered (gt (len $series.pages) 1) }}
+    {{ $seriesTitle = .LinkTitle }}
+    {{ $found := false }}
+    {{ range $series.pages }}
+      {{ if and $found (not $next) }}{{ $next = . }}{{ end }}
+      {{ if eq . $page }}{{ $found = true }}{{ end }}
+    {{ end }}
+    {{ if not $next }}
+      {{ with index $series.pages 0 }}{{ if ne . $page }}{{ $first = . }}{{ end }}{{ end }}
+    {{ end }}
+  {{ end }}
+{{ end }}
+{{ with or $next $first }}
+  <a href="{{ .RelPermalink }}" class="card mt-12 block">
+    <span class="eyebrow block">{{ if $next }}Next in {{ $seriesTitle }}{{ else }}Start of the series{{ end }}</span>
+    <span class="mt-3 block text-balance text-2xl font-bold tracking-[-0.02em] text-ink-strong">{{ .Title }}</span>
+    <span class="mt-3 block leading-relaxed text-muted">{{ .Description | default (.Summary | plainify) | truncate 160 }}</span>
+    <span class="meta mt-4 block">{{ .ReadingTime }} min read</span>
+  </a>
+{{ end }}
+{{ $skip := slice $page }}
+{{ with $next }}{{ $skip = $skip | append . }}{{ end }}
+{{ range first 1 (.GetTerms "series") }}{{ $skip = $skip | append .Pages }}{{ end }}
+{{ $picks := first 3 (complement $skip (where (site.RegularPages.Related $page) "Type" "posts")) }}
+{{ if lt (len $picks) 3 }}
+  {{ $recent := complement $skip $picks (where site.RegularPages "Type" "posts").ByDate.Reverse }}
+  {{ $picks = $picks | append (first (sub 3 (len $picks)) $recent) }}
+{{ end }}
+{{ with $picks }}
+  <section class="mt-16" aria-labelledby="keep-reading">
+    <h2 id="keep-reading" class="eyebrow">Keep reading</h2>
+    <ul class="mt-4 divide-y divide-line border-y border-line" role="list">
+      {{ range . }}
+        <li class="py-5">
+          <a href="{{ .RelPermalink }}" class="text-lg font-bold leading-snug text-ink-strong underline decoration-transparent decoration-2 underline-offset-4 transition-colors hover:text-accent hover:decoration-accent">{{ .Title }}</a>
+          {{ with .Description | default (.Summary | plainify | htmlUnescape | truncate 150) }}<p class="mt-1.5 line-clamp-2 text-[0.95rem] leading-relaxed text-muted">{{ . }}</p>{{ end }}
+          <p class="meta mt-2">{{ .ReadingTime }} min{{ range first 1 (.GetTerms "tags") }} · {{ .LinkTitle | lower }}{{ end }}</p>
+        </li>
+      {{ end }}
+    </ul>
+  </section>
+{{ end }}

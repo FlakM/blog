@@ -3,6 +3,7 @@ title: "Phantom Menace: memory leak that wasn't there"
 date: 2024-08-05T06:38:59+02:00
 authors: ["Maciej Flak"]
 draft: false
+tags: ["rust", "observability", "performance", "kubernetes"]
 
 discussion_links:
   - source: reddit

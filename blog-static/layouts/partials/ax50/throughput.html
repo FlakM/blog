@@ -1,0 +1,27 @@
+{{/* Throughput climb as a scrubbable bar chart. The table is the data source and the no-JS view. Usage: {{< ax50 "throughput" >}} */}}
+<figure class="ax ax-tp" data-ax="throughput">
+  <div class="ax-head">
+    <span class="ax-title">How fast did it go?</span>
+    <div class="ax-tp-scrub" data-ax-controls hidden>
+      <button type="button" class="ax-btn" data-ax-replay>Replay</button>
+      <input type="range" min="1" max="5" value="5" step="1" aria-label="Show measurements up to step">
+    </div>
+  </div>
+  <div class="ax-body">
+    <div data-ax-chart></div>
+    <p class="ax-live" data-ax-caption aria-live="polite" hidden></p>
+    <div class="table-wrap" data-ax-table tabindex="0" role="region" aria-label="Download measurements">
+      <table>
+        <thead><tr><th>Client</th><th>Stage</th><th>Mbit/s</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr data-mode="soft" data-lo="170"><td>First boot</td><td>Browser speed test</td><td>170</td><td>My first run. I switched to six parallel HTTP downloads for the comparisons below.</td></tr>
+          <tr data-mode="soft" data-lo="240" data-hi="300"><td>Wired PC · main network</td><td>Linux forwards the packets</td><td>240–300</td><td>The router spreads the work over four logical CPUs.</td></tr>
+          <tr data-mode="hard" data-lo="895" data-hi="915"><td>Wired PC · main network</td><td>Hardware NAT over PPPoE</td><td>895–915</td><td>Same PC and downloads, with the packet engine doing the forwarding. CPU about 95% idle.</td></tr>
+          <tr data-mode="soft" data-lo="294" data-hi="308"><td>Odroid · IoT VLAN</td><td>Linux handles the VLAN tag</td><td>294–308</td><td>The driver couldn’t offload tagged connections, so every packet went through the CPU.</td></tr>
+          <tr data-mode="hard" data-lo="729" data-hi="732"><td>Odroid · IoT VLAN</td><td>Hardware handles the tag</td><td>729–732</td><td>The AX50’s built-in switch adds the IoT network’s tag on downloads and removes it on uploads.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <figcaption>Download speeds in Mbit/s.<span data-ax-controls hidden> Each racer reaches the high end of its range. The chequered line marks 900 Mbit/s.</span></figcaption>
+</figure>

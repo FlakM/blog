@@ -2,6 +2,8 @@
 title: "Keeping all the balls on fire: tmux-fzf to the rescue 🔥"
 date: 2025-11-13T08:42:48+01:00
 draft: false
+tags: ["tmux", "terminal", "tools"]
+description: "I keep one tmux session per project. Creating them was never the problem, switching was, until tmux-fzf put every session one fuzzy search away."
 discussion_links:
   - source: reddit
     label: Reddit

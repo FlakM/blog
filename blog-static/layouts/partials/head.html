@@ -8,14 +8,22 @@
 <link rel="icon" href="{{ "images/favicon.svg" | relURL }}" type="image/svg+xml">
 <link rel="apple-touch-icon" href="{{ "images/apple-touch-icon.png" | relURL }}">
 <link rel="manifest" href="{{ "images/site.webmanifest" | relURL }}">
-{{ partial "head/alternative-output-formats.html" . }}
+<meta name="theme-color" content="#f5f5f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d100e" media="(prefers-color-scheme: dark)">
+<link rel="alternate" type="application/rss+xml" title="{{ .Site.Title }}" href="{{ "index.xml" | absURL }}">
+{{ if and (not .IsPage) (not .IsHome) }}{{ with .OutputFormats.Get "rss" }}<link rel="alternate" type="application/rss+xml" title="{{ $.Title }} · {{ $.Site.Title }}" href="{{ .Permalink }}">{{ end }}{{ end }}
+{{ partial "head/jsonld.html" . }}
 {{ with .Site.Params.fediverse }}{{ if .enable }}<meta name="fediverse:creator" content="@{{ .username }}@{{ .domain }}">{{ end }}{{ end }}
+{{ if fileExists "static/fonts/inter-var.woff2" }}<link rel="preload" href="{{ "fonts/inter-var.woff2" | relURL }}" as="font" type="font/woff2" crossorigin>{{ end }}
 {{ $style := resources.Get "css/site.css" }}
 {{ if hugo.IsServer }}
   <link rel="stylesheet" href="{{ $style.RelPermalink }}">
 {{ else }}
   {{ $style = $style | minify | fingerprint }}
   <link rel="stylesheet" href="{{ $style.RelPermalink }}" integrity="{{ $style.Data.Integrity }}">
+{{ end }}
+{{ if or .Params.ax50_deck (.HasShortcode "ax50") (.HasShortcode "ax50-aside") (.HasShortcode "ax50-shot") (.HasShortcode "code-tabs") }}
+  {{ partial "ax50/assets.html" . }}
 {{ end }}
 <script>
   (() => {

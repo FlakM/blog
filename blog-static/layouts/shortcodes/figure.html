@@ -1,0 +1,14 @@
+{{ $caption := .Get "caption" | markdownify }}
+{{ $alt := .Get "alt" | default (.Get "title") | default ($caption | plainify) }}
+{{ $link := .Get "link" }}
+<figure{{ with .Get "class" }} class="{{ . }}"{{ end }}>
+  {{ with $link }}<a href="{{ . }}">{{ end }}
+  {{ partial "posts/image.html" (dict "src" (.Get "src") "alt" $alt "page" .Page "link" $link "wide" (in (.Get "class" | default "") "img-lg")) }}
+  {{ if $link }}</a>{{ end }}
+  {{ if or $caption (.Get "title") }}
+    <figcaption>
+      {{ with .Get "title" }}<strong class="block text-ink">{{ . }}</strong>{{ end }}
+      {{ $caption }}
+    </figcaption>
+  {{ end }}
+</figure>

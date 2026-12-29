@@ -2,6 +2,7 @@
 title: "Rustberry PI - DHT11"
 date: 2020-08-02T13:12:54+02:00
 draft: false
+lang: pl
 
 authors: ["Maciej Flak"]
 images: [

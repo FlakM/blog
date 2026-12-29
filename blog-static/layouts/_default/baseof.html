@@ -5,9 +5,10 @@
     {{ partial "head.html" . }}
   </head>
   <body class="min-h-screen">
+    <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:border focus:border-line focus:bg-panel focus:px-4 focus:py-2 focus:font-semibold focus:text-ink-strong">Skip to content</a>
     <div class="min-h-screen">
       {{ partial "header.html" . }}
-      <main>{{ block "content" . }}{{ end }}</main>
+      <main id="main" tabindex="-1" class="outline-none">{{ block "content" . }}{{ end }}</main>
       {{ partial "footer.html" . }}
     </div>
     {{ $script := resources.Get "js/site.js" }}

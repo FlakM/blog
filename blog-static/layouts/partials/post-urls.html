@@ -1,0 +1,3 @@
+{{ $urls := slice }}
+{{ range . }}{{ if not .Draft }}{{ $urls = $urls | append .RelPermalink }}{{ end }}{{ end }}
+<script type="application/json" id="post-urls">{{ $urls | jsonify | safeJS }}</script>

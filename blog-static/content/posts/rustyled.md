@@ -2,6 +2,7 @@
 title: "Rustberry PI - LED"
 date: 2020-07-01T14:13:56+02:00
 draft: false
+lang: pl
 authors: ["Maciej Flak"]
 images: [
     "/images/yannick-pipke-GtcA8mw0t1U-unsplash.jpg", 

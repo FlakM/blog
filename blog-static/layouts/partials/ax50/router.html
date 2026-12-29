@@ -1,0 +1,57 @@
+<svg class="ax-router" viewBox="0 0 510 350" aria-hidden="true" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <filter id="ax-pencil" x="-4%" y="-4%" width="108%" height="108%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".025" numOctaves="3" seed="23" result="paper"/>
+      <feDisplacementMap in="SourceGraphic" in2="paper" scale="5" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <pattern id="ax-vents" width="21" height="120" patternUnits="userSpaceOnUse">
+      <path d="M2 0Q0 77 2 120M12 0q1 51 0 120" stroke-width="1.7" opacity=".62"/>
+      <path d="M7 0q-1 67 0 120M17 0q2 76 0 120" stroke-width="1.3" opacity=".85"/>
+    </pattern>
+    <pattern id="ax-shadow" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(33)">
+      <path d="M1 0v5" opacity=".45"/>
+    </pattern>
+    <g id="ax-aerial" stroke-width="1.6">
+      <path class="ax-shell" d="M-5 4v-22H6V4z"/>
+      <path class="ax-shell" d="M-10-19Q-7-68-7-130l10-2 5 3q2 45 2 109l-5 6-10-1z"/>
+      <path class="ax-shade" d="M3-132l5 3 2 109-5 6z"/>
+      <path d="M-6-127l9-2M-10-20l15 2 5-2M-4-115l-2 90" opacity=".6" stroke-width=".8"/>
+      <path d="M-12-14q1-49 4-97M1-134q4 83 3 94M10-126l1 51" opacity=".55" stroke-width=".72"/>
+      <circle cx="-3" cy="-27" r="2" stroke-width="1"/>
+    </g>
+  </defs>
+  <g filter="url(#ax-pencil)">
+    <path fill="url(#ax-shadow)" stroke="none" d="M20 264l158-94 302 68-176 100z"/>
+    <use href="#ax-aerial" transform="translate(207 138) rotate(-13) scale(.93)"/>
+    <use href="#ax-aerial" transform="translate(288 157) rotate(-5)"/>
+    <use href="#ax-aerial" transform="translate(369 176) rotate(4) scale(1.05)"/>
+    <use href="#ax-aerial" transform="translate(451 195) rotate(13) scale(1.1)"/>
+    <path class="ax-shade" stroke-width="2" d="M45 223l9 28q144 33 255 62l146-81 9-31z"/>
+    <path class="ax-shell" stroke-width="1.8" d="M40 214l270 65 156-87-2 22-154 86Q151 264 41 235z"/>
+    <path class="ax-shade" d="M310 279l156-87-2 22-154 86z"/>
+    <path d="M310 300l-1 13M42 232l268 65 154-86" stroke-width="1"/>
+    <g transform="matrix(1 .24 -.9 .5 196 127)">
+      <rect class="ax-shell" width="270" height="174" stroke-width="2.4"/>
+      <path fill="url(#ax-vents)" d="M5 8l98 79-98 79zM265 8l-98 79 98 79zM34 4h202L135 75zM34 170h202l-101-71z"/>
+      <path class="ax-shade" d="M0 0h32l103 71L238 0h32L162 87l108 87h-32L135 103 32 174H0l108-87z"/>
+      <path d="M0 0l124 87L0 174M270 0L146 87l124 87M18 0l117 81L252 0M18 174l117-81 117 81" opacity=".7"/>
+      <path class="ax-shell" d="M100 87l35-22 35 22-35 22z"/>
+      <text x="135" y="92" fill="currentColor" stroke="none" text-anchor="middle" font-size="15" font-weight="800" letter-spacing="-1">AX50</text>
+    </g>
+    <path d="M320 299v4m4-6v4m4-7v5m4-7v5m4-7v5m4-7v4m4-7v5m4-7v5" opacity=".6"/>
+    <path stroke-width=".9" opacity=".65" d="M33 216q55-32 119-64M26 210q135 30 291 72M40 202l2 42m1 5q112 25 201 46m23 9 50 12m-12-35q57-34 166-90m-5 3-76 44m-79 33 2 49m-9-3q76-44 147-81m13-50-1 44"/>
+    <path stroke-width="1.3" opacity=".45" d="M61 253l-9 4 22-2-9 5 17-3-7 6 23-5-7 8 12-4m198 49-4 11 14-9-5 10 20-16-3 8 22-15"/>
+  </g>
+  <g transform="matrix(1 .24 0 1 43 214)">
+    <path d="M9 6h24M9 9h15M235 7h20M235 10h20" opacity=".6"/>
+    <g class="ax-leds" stroke="none">
+      {{ range $i := seq 0 5 }}
+        <rect x="{{ add 88 (mul $i 17) }}" y="7" width="7" height="4" rx="1" style="--i:{{ $i }}"/>
+      {{ end }}
+    </g>
+  </g>
+  <g class="ax-pen" transform="rotate(-8 80 110)" stroke-width="2.4">
+    <text x="30" y="109" fill="currentColor" stroke="none" font-size="34">It lives!</text>
+    <path pathLength="1" d="M31 117q42-5 77-1m27-5q24 19 3 52m-2-15 1 17 15-8"/>
+  </g>
+</svg>

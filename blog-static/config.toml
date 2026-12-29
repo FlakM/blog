@@ -2,12 +2,13 @@ baseURL = "https://flakm.com/"
 locale = "en"
 defaultContentLanguage = "en"
 
-copyright = "Copyright © 2023, Maciej Flak; all rights reserved."
+copyright = "© Maciej Flak"
 
 title = "FlakM blog"
 theme = "hugo-coder"
 
 enableEmoji = true
+enableRobotsTXT = true
 
 [pagination]
     pagerSize = 20
@@ -22,39 +23,61 @@ style = "catppuccin-latte"
   [markup.goldmark]
     [markup.goldmark.renderer]
       unsafe = true
+  [markup.tableOfContents]
+    startLevel = 2
+    endLevel = 3
+
+[related]
+  includeNewer = true
+  threshold = 40
+  toLower = true
+  [[related.indices]]
+    name = "tags"
+    weight = 100
+  [[related.indices]]
+    name = "series"
+    weight = 60
 
 [taxonomies]
   category = "categories"
   series = "series"
   tag = "tags"
 
+[[cascade]]
+  [cascade.build]
+    render = "never"
+    list = "never"
+  [cascade.target]
+    path = "{/authors,/authors/**}"
+
 # Menu links
 [[menu.main]]
-  name = "Blog"
+  name = "Writing"
   weight = 1
   url  = "posts/"
 [[menu.main]]
-  name = "Hire me!"
-  weight = 2
-  url  = "hire_me/"
-[[menu.main]]
   name = "Series"
-  weight = 3
+  weight = 2
   url  = "series/"
 [[menu.main]]
   name = "About"
-  weight = 4
+  weight = 3
   url = "about/"
+[[menu.main]]
+  name = "Hire me"
+  weight = 4
+  url  = "hire_me/"
 
 
 [params]
   author = "Maciek Flak"
-  info = "Just a minimalist coder"
-  description = "simple coder blog"
-  keywords = "blog,developer,personal"
+  info = "I take systems apart to see how they work, then write down what I found."
+  headline = "Debugging stories and field notes from the terminal"
+  description = "Long-form debugging stories and field notes on Rust, NixOS, Linux networking and observability, by Maciek Flak."
   avatarurl = "images/avatar.jpg"
 
   dateFormat = "January 2, 2006"
+  hiddenTags = ["english"]
 
   favicon = "images/favicon.ico"
 

@@ -1,0 +1,36 @@
+{{ $term := .term }}
+{{ $level := .level | default 2 }}
+{{ $series := partialCached "series/ordered.html" $term $term.RelPermalink }}
+{{ $pages := $series.pages }}
+{{ if not $series.ordered }}{{ $pages = $pages.ByDate.Reverse }}{{ end }}
+{{ $count := len $pages }}
+<article class="card flex flex-col">
+  <p class="meta">{{ $count }} {{ if $series.ordered }}{{ cond (eq $count 1) "part" "parts" }}{{ else }}{{ cond (eq $count 1) "note" "notes" }}{{ end }}</p>
+  {{ printf `<h%d class="mt-3 text-balance text-xl font-bold leading-snug tracking-[-0.02em] text-ink-strong sm:text-2xl">` $level | safeHTML }}
+    <a href="{{ $term.RelPermalink }}" class="transition-colors hover:text-accent">{{ $term.Title }}</a>
+  {{ printf "</h%d>" $level | safeHTML }}
+  {{ if $series.ordered }}
+    <ol class="mt-5 space-y-2.5 border-l border-line pl-4" role="list">
+      {{ range $index, $page := first 3 $pages }}
+        <li class="grid grid-cols-[1.5rem_1fr] gap-2 text-sm leading-relaxed text-muted">
+          <span class="pt-0.5 font-mono text-xs text-accent" aria-hidden="true">{{ printf "%02d" (add $index 1) }}</span>
+          <span>{{ $page.Title }}</span>
+        </li>
+      {{ end }}
+    </ol>
+  {{ else }}
+    <ul class="mt-5 space-y-2.5 border-l border-line pl-4" role="list">
+      {{ range first 3 $pages }}
+        <li class="text-sm leading-relaxed text-muted">{{ .Title }}</li>
+      {{ end }}
+    </ul>
+  {{ end }}
+  {{ $more := sub $count 3 }}
+  {{ if gt $more 0 }}<p class="meta mt-3 pl-4">and {{ $more }} more</p>{{ end }}
+  {{ $cta := dict "url" $term.RelPermalink "label" "Browse notes" }}
+  {{ if $series.ordered }}{{ with index $pages 0 }}{{ $cta = dict "url" .RelPermalink "label" "Start with part 1" }}{{ end }}{{ end }}
+  <a href="{{ $cta.url }}" class="mt-auto inline-flex min-h-11 items-center gap-2 self-start text-sm font-bold text-accent underline decoration-transparent decoration-2 underline-offset-4 transition-colors hover:decoration-accent">
+    {{ $cta.label }}<span class="sr-only">: {{ $term.Title }}</span>
+    <svg viewBox="0 0 20 20" class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg>
+  </a>
+</article>

@@ -1,0 +1,56 @@
+{{ $page := .page }}
+{{ $level := .level | default 2 }}
+{{ $hidden := apply (site.Params.hiddenTags | default slice) "lower" "." }}
+{{ $tags := slice }}
+{{ range $page.GetTerms "tags" }}
+  {{ if not (in $hidden (lower .LinkTitle)) }}{{ $tags = $tags | append . }}{{ end }}
+{{ end }}
+{{ $kicker := false }}
+{{ $seriesTitle := "" }}
+{{ range first 1 ($page.GetTerms "series") }}
+  {{ $seriesTitle = .LinkTitle }}
+  {{ if $.series }}
+    {{ $series := partialCached "series/ordered.html" . .RelPermalink }}
+    {{ $count := len $series.pages }}
+    {{ $label := .LinkTitle }}
+    {{ if $.collapsed }}
+      {{ $label = printf "%s · %d %s" $label $count (cond $series.ordered "parts" "notes") }}
+    {{ else if and $series.ordered (gt $count 1) }}
+      {{ range $index, $item := $series.pages }}
+        {{ if eq $item $page }}{{ $label = printf "%s · part %d" $label (add $index 1) }}{{ end }}
+      {{ end }}
+    {{ end }}
+    {{ $kicker = dict "url" .RelPermalink "label" $label }}
+  {{ end }}
+{{ end }}
+{{ $description := $page.Description | default ($page.Summary | plainify | htmlUnescape | truncate 150) }}
+{{ $filter := "" }}
+{{ if .filter }}
+  {{ $names := slice }}
+  {{ range $tags }}{{ $names = $names | append .LinkTitle }}{{ end }}
+  {{ $filter = printf "%s %s %s %s" $page.Title $description (delimit $names " ") $seriesTitle | lower | replaceRE `\s+` " " }}
+{{ end }}
+<article class="grid gap-x-6 gap-y-1.5 border-t border-line py-6 sm:grid-cols-[7.5rem_1fr]"{{ with $filter }} data-filter-text="{{ . }}"{{ end }}>
+  <p class="meta sm:pt-1.5">
+    <time datetime="{{ $page.Date.Format "2006-01-02" }}">{{ $page.Date | time.Format "Jan 2, 2006" }}</time>
+    <span class="sm:hidden" aria-hidden="true">·</span>
+    <span class="sm:mt-1 sm:block">{{ $page.ReadingTime }} min</span>
+  </p>
+  <div class="min-w-0">
+    {{ with $kicker }}
+      <p class="eyebrow -mt-2"><a href="{{ .url }}" class="inline-flex min-h-9 items-center underline decoration-transparent underline-offset-4 transition-colors hover:decoration-accent">{{ .label }}</a></p>
+    {{ end }}
+    {{ printf `<h%d class="text-balance text-lg font-bold leading-snug tracking-[-0.02em] text-ink-strong sm:text-xl">` $level | safeHTML }}
+      <a href="{{ $page.Params.externalLink | default $page.RelPermalink }}"{{ with $page.Params.lang }} lang="{{ . }}"{{ end }} class="py-2 transition-colors hover:text-accent">{{ $page.Title }}</a>
+      {{ with $page.Params.lang }}
+        <span class="ml-1 inline-block rounded-md border border-line px-1.5 py-0.5 align-middle font-mono text-xs font-semibold uppercase tracking-normal text-muted"><span class="sr-only">Language: </span>{{ . }}</span>
+      {{ end }}
+    {{ printf "</h%d>" $level | safeHTML }}
+    {{ with $description }}<p class="mt-2 line-clamp-2 text-[0.95rem] leading-relaxed text-muted"{{ with $page.Params.lang }} lang="{{ . }}"{{ end }}>{{ . }}</p>{{ end }}
+    {{ with first 3 $tags }}
+      <p class="meta -mb-2 mt-1 flex flex-wrap gap-x-4">
+        {{ range . }}<a href="{{ .RelPermalink }}" class="inline-flex min-h-9 min-w-6 items-center justify-center transition-colors hover:text-accent">#{{ .LinkTitle | lower }}</a>{{ end }}
+      </p>
+    {{ end }}
+  </div>
+</article>

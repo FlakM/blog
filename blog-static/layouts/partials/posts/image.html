@@ -1,0 +1,31 @@
+{{ $src := .src }}
+{{ $res := false }}
+{{ if hasPrefix $src "/images/" }}
+  {{ with site.GetPage "/images" }}
+    {{ with .Resources.Get (strings.TrimPrefix "/images/" $src) }}{{ $res = . }}{{ end }}
+  {{ end }}
+{{ end }}
+{{ if not $res }}
+  {{ with .page }}{{ with .Resources.Get $src }}{{ $res = . }}{{ end }}{{ end }}
+{{ end }}
+{{ $raster := false }}
+{{ with $res }}{{ $raster = in (slice "png" "jpeg") .MediaType.SubType }}{{ end }}
+{{ if $raster }}
+  {{ $big := gt $res.Width 1400 }}
+  {{ $main := $res }}
+  {{ $set := slice }}
+  {{ if gt $res.Width 700 }}
+    {{ with $res.Resize "700x webp q82" }}{{ $set = $set | append (printf "%s 700w" .RelPermalink) }}{{ end }}
+  {{ end }}
+  {{ if $big }}
+    {{ $main = $res.Resize "1400x webp q82" }}
+    {{ $set = $set | append (printf "%s 1400w" $main.RelPermalink) }}
+  {{ else }}
+    {{ with $res.Resize (printf "%dx webp q82" $res.Width) }}{{ $set = $set | append (printf "%s %dw" .RelPermalink $res.Width) }}{{ end }}
+  {{ end }}
+  {{ if and $big (not .link) }}<a href="{{ $res.RelPermalink }}" aria-label="{{ with .alt }}{{ . }} (full size){{ else }}Open full-size image{{ end }}">{{ end -}}
+  <img src="{{ $main.RelPermalink }}" srcset="{{ delimit $set ", " }}" sizes="{{ if .wide }}(min-width: 72rem) 70rem, 100vw{{ else }}(min-width: 48rem) 44rem, 100vw{{ end }}" width="{{ $res.Width }}" height="{{ $res.Height }}" alt="{{ .alt }}"{{ with .title }} title="{{ . }}"{{ end }} loading="lazy" decoding="async">
+  {{- if and $big (not .link) }}</a>{{ end }}
+{{ else }}
+  <img src="{{ $src | safeURL }}" alt="{{ .alt }}"{{ with .title }} title="{{ . }}"{{ end }} loading="lazy" decoding="async">
+{{ end }}

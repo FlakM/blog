@@ -1,0 +1,51 @@
+{{- $pages := .Pages }}
+{{- if .IsHome }}
+  {{- $pages = where site.RegularPages "Type" "posts" }}
+{{- else if .IsSection }}
+  {{- $pages = .RegularPagesRecursive }}
+{{- end }}
+{{- $pages = $pages.ByDate.Reverse }}
+{{- $limit := site.Config.Services.RSS.Limit }}
+{{- if ge $limit 1 }}{{ $pages = $pages | first $limit }}{{ end }}
+{{- $base := strings.TrimSuffix "/" site.BaseURL }}
+{{- printf "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>" | safeHTML }}
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>{{ if eq .Title site.Title }}{{ site.Title }}{{ else }}{{ with .Title }}{{ . }} on {{ end }}{{ site.Title }}{{ end }}</title>
+    <link>{{ .Permalink }}</link>
+    <description>{{ site.Params.description }}</description>
+    <generator>Hugo</generator>
+    <language>{{ site.Language.Locale }}</language>
+    {{- with site.Copyright }}
+    <copyright>{{ . }}</copyright>
+    {{- end }}
+    {{- with first 1 $pages.ByLastmod.Reverse }}
+    <lastBuildDate>{{ (index . 0).Lastmod.Format "Mon, 02 Jan 2006 15:04:05 -0700" | safeHTML }}</lastBuildDate>
+    {{- end }}
+    {{- with .OutputFormats.Get "RSS" }}
+    {{ printf "<atom:link href=%q rel=\"self\" type=%q />" .Permalink .MediaType | safeHTML }}
+    {{- end }}
+    {{- range $pages }}
+    {{- $summary := partial "head/description.html" . }}
+    {{- $body := "" }}
+    {{- if or .Params.ax50_deck (.HasShortcode "ax50") }}
+      {{- $body = printf "<p>%s</p><p><a href=\"%s\">Read the full post on the site</a></p>" (htmlEscape $summary) .Permalink }}
+    {{- else }}
+      {{- $body = .Content | replaceRE `(href|src|poster)="/([^/"][^"]*)?"` (printf `$1="%s/$2"` $base) }}
+      {{- $body = $body | replaceRE ` (srcset|sizes|loading|decoding)="[^"]*"` "" }}
+      {{- $body = replace $body "]]>" "]]]]><![CDATA[>" }}
+    {{- end }}
+    <item>
+      <title>{{ .Title }}</title>
+      <link>{{ .Permalink }}</link>
+      <pubDate>{{ .PublishDate.Format "Mon, 02 Jan 2006 15:04:05 -0700" | safeHTML }}</pubDate>
+      <guid>{{ .Permalink }}</guid>
+      {{- range .GetTerms "tags" }}
+      <category>{{ .LinkTitle | lower }}</category>
+      {{- end }}
+      <description>{{ $summary }}</description>
+      {{ printf "<content:encoded><![CDATA[%s]]></content:encoded>" $body | safeHTML }}
+    </item>
+    {{- end }}
+  </channel>
+</rss>

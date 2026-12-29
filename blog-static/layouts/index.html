@@ -1,29 +1,85 @@
+{{ define "title" }}{{ .Site.Title }} · {{ .Site.Params.headline }}{{ end }}
 {{ define "content" }}
-  <div class="mx-auto max-w-6xl px-5 sm:px-8">
-    <section class="grid gap-12 py-16 sm:py-24 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20 lg:py-32">
-      <div class="lg:sticky lg:top-32 lg:self-start">
-        <img src="{{ .Site.Params.avatarurl | relURL }}" alt="{{ .Site.Params.author }}" class="size-20 rounded-2xl border border-line object-cover shadow-xl shadow-black/10 sm:size-24">
-        <p class="mt-8 font-mono text-xs uppercase tracking-[0.18em] text-accent">Engineer and writer</p>
-        <h1 class="mt-4 max-w-md text-balance text-4xl font-black leading-[1.03] tracking-[-0.05em] text-ink-strong sm:text-6xl">{{ .Site.Params.author }}</h1>
-        <p class="mt-5 max-w-sm text-lg leading-relaxed text-muted">{{ .Site.Params.info }}. Notes on Rust, systems, observability, and the tools around them.</p>
-        <div class="mt-8 flex flex-wrap gap-3">
-          {{ range .Site.Params.social }}
-            <a href="{{ .url | safeURL }}" {{ with .rel }}rel="{{ . }}"{{ end }} class="rounded-xl border border-line bg-panel px-4 py-2 text-sm font-semibold text-ink transition-all hover:-translate-y-0.5 hover:border-accent hover:text-accent">{{ .name }}</a>
+  {{ $posts := (where site.RegularPages "Type" "posts").ByDate.Reverse }}
+  <div class="mx-auto max-w-4xl px-5 py-12 sm:px-8 sm:py-16">
+    <header>
+      <img src="{{ .Site.Params.avatarurl | relURL }}" alt="" width="56" height="56" class="size-14 rounded-xl border border-line object-cover">
+      <p class="eyebrow mt-6">{{ .Site.Params.author }} · engineer and writer</p>
+      <h1 class="page-title mt-4">{{ .Site.Params.headline }}</h1>
+      <p class="lede mt-5">{{ .Site.Params.info }}</p>
+      <div class="mt-7 flex flex-wrap gap-3">
+        {{ range slice "Mastodon" "Github" "RSS" }}
+          {{ range where $.Site.Params.social "name" . }}
+            <a href="{{ .url | safeURL }}"{{ with .rel }} rel="{{ . }}"{{ end }} class="btn">{{ cond (eq .name "Github") "GitHub" .name }}</a>
           {{ end }}
-        </div>
+        {{ end }}
       </div>
-      <div>
-        <div class="mb-8 flex items-end justify-between gap-4">
-          <div>
-            <p class="font-mono text-xs uppercase tracking-[0.18em] text-muted">Latest notes</p>
-            <h2 class="mt-2 text-3xl font-black tracking-[-0.04em] text-ink-strong sm:text-4xl">Recent writing</h2>
-          </div>
-          <a href="{{ "posts/" | relLangURL }}" class="hidden text-sm font-semibold text-accent sm:block">View all</a>
+    </header>
+
+    {{ range first 1 $posts }}
+      {{ $page := . }}
+      {{ $kicker := "" }}
+      {{ range first 1 (.GetTerms "series") }}{{ $kicker = .LinkTitle }}{{ end }}
+      {{ if not $kicker }}
+        {{ $hidden := apply (site.Params.hiddenTags | default slice) "lower" "." }}
+        {{ range .GetTerms "tags" }}
+          {{ if and (not $kicker) (not (in $hidden (lower .LinkTitle))) }}{{ $kicker = .LinkTitle }}{{ end }}
+        {{ end }}
+      {{ end }}
+      <section class="card relative mt-12 sm:mt-16" aria-labelledby="latest-title">
+        <p class="eyebrow">Latest{{ with $kicker }} · {{ . }}{{ end }}</p>
+        <h2 id="latest-title" class="mt-4 text-balance text-2xl font-extrabold leading-tight tracking-[-0.025em] text-ink-strong sm:text-3xl"{{ with .Params.lang }} lang="{{ . }}"{{ end }}>{{ .Title }}</h2>
+        <p class="mt-4 max-w-2xl leading-relaxed text-muted"{{ with .Params.lang }} lang="{{ . }}"{{ end }}>{{ .Description | default (.Summary | plainify | htmlUnescape | truncate 220) }}</p>
+        <p class="meta mt-5"><time datetime="{{ .Date.Format "2006-01-02" }}">{{ .Date | time.Format ($.Site.Params.dateFormat | default "January 2, 2006") }}</time> · {{ .ReadingTime }} min read</p>
+        <a href="{{ .Params.externalLink | default .RelPermalink }}" class="btn btn-primary mt-6 after:absolute after:inset-0 after:rounded-2xl">Read the story<span class="sr-only">: {{ .Title }}</span></a>
+      </section>
+    {{ end }}
+
+    {{ $rows := slice }}
+    {{ $seen := slice }}
+    {{ range after 1 $posts }}
+      {{ if lt (len $rows) 6 }}
+        {{ $name := "" }}
+        {{ $collapsed := false }}
+        {{ range first 1 (.GetTerms "series") }}
+          {{ $name = .LinkTitle }}
+          {{ $collapsed = gt (len .Pages) 1 }}
+        {{ end }}
+        {{ if not (in $seen $name) }}
+          {{ with $name }}{{ $seen = $seen | append . }}{{ end }}
+          {{ $rows = $rows | append (dict "page" . "level" 3 "series" true "collapsed" $collapsed) }}
+        {{ end }}
+      {{ end }}
+    {{ end }}
+    {{ with $rows }}
+      <section class="mt-16" aria-labelledby="recent-heading">
+        <h2 id="recent-heading" class="text-2xl font-extrabold tracking-[-0.025em] text-ink-strong">More recent writing</h2>
+        <div class="mt-6 border-b border-line">
+          {{ range . }}{{ partial "post-row.html" . }}{{ end }}
         </div>
-        {{ $pages := where .Site.RegularPages "Type" "posts" }}
-        {{ $paginator := .Paginate $pages }}
-        {{ partial "post-list.html" . }}
-      </div>
-    </section>
+        <a href="{{ "posts/" | relLangURL }}" class="mt-4 inline-flex min-h-11 items-center gap-2 text-sm font-bold text-accent underline decoration-transparent decoration-2 underline-offset-4 transition-colors hover:decoration-accent">
+          All {{ len $posts }} posts
+          <svg viewBox="0 0 20 20" class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg>
+        </a>
+      </section>
+    {{ end }}
+
+    {{ with site.Taxonomies.series }}
+      {{ $terms := .ByCount }}
+      <section class="mt-16" aria-labelledby="series-heading">
+        <h2 id="series-heading" class="text-2xl font-extrabold tracking-[-0.025em] text-ink-strong">Series</h2>
+        <div class="mt-6 grid gap-5 md:grid-cols-3">
+          {{ range first 3 $terms }}{{ partial "series-card.html" (dict "term" .Page "level" 3) }}{{ end }}
+        </div>
+        {{ if gt (len $terms) 3 }}
+          <a href="{{ "series/" | relLangURL }}" class="mt-4 inline-flex min-h-11 items-center text-sm font-bold text-accent underline decoration-transparent decoration-2 underline-offset-4 transition-colors hover:decoration-accent">All {{ len $terms }} series</a>
+        {{ end }}
+      </section>
+    {{ end }}
+
+    {{ with $posts }}
+      <p class="mt-14 text-muted" hidden>Not sure where to start? <button type="button" data-random-post class="inline-flex min-h-11 items-center font-semibold text-accent underline decoration-2 underline-offset-4">Surprise me</button></p>
+      {{ partial "post-urls.html" . }}
+    {{ end }}
   </div>
 {{ end }}

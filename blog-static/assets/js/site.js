@@ -4,7 +4,11 @@ function applyTheme(theme) {
   const dark = theme === "dark" || (theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
   root.classList.toggle("dark", dark);
   root.dataset.theme = theme;
+  const label = dark ? "Switch to light theme" : "Switch to dark theme";
+  document.querySelectorAll("[data-theme-toggle]").forEach((button) => button.setAttribute("aria-label", label));
 }
+
+applyTheme(root.dataset.theme || localStorage.getItem("theme") || "auto");
 
 document.querySelectorAll("[data-theme-toggle]").forEach((button) => {
   button.addEventListener("click", () => {
@@ -17,6 +21,61 @@ document.querySelectorAll("[data-theme-toggle]").forEach((button) => {
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
   if ((localStorage.getItem("theme") || "auto") === "auto") applyTheme("auto");
 });
+
+document.querySelectorAll("header details").forEach((menu) => {
+  const summary = menu.querySelector("summary");
+
+  menu.addEventListener("toggle", () => {
+    summary.setAttribute("aria-label", menu.open ? "Close navigation" : "Open navigation");
+    summary.setAttribute("aria-expanded", String(menu.open));
+  });
+  menu.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !menu.open) return;
+    menu.open = false;
+    summary.focus();
+  });
+  menu.addEventListener("focusout", (event) => {
+    if (event.relatedTarget && !menu.contains(event.relatedTarget)) menu.open = false;
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (menu.open && !menu.contains(event.target)) menu.open = false;
+  });
+});
+
+const postUrls = JSON.parse(document.getElementById("post-urls")?.textContent || "[]");
+document.querySelectorAll("[data-random-post]").forEach((button) => {
+  if (!postUrls.length) return;
+  (button.closest("[hidden]") || button).hidden = false;
+  button.addEventListener("click", () => {
+    const others = postUrls.filter((url) => url !== location.pathname);
+    location.assign(others[Math.floor(Math.random() * others.length)] || postUrls[0]);
+  });
+});
+
+const postFilter = document.getElementById("post-filter");
+if (postFilter) {
+  const rows = [...document.querySelectorAll("[data-filter-text]")];
+  const groups = document.querySelectorAll("[data-year-group]");
+  const status = document.getElementById("post-filter-status");
+  const empty = document.getElementById("post-filter-empty");
+  const filterPosts = () => {
+    const terms = postFilter.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    rows.forEach((row) => {
+      row.hidden = !terms.every((term) => row.dataset.filterText.includes(term));
+      if (!row.hidden) shown += 1;
+    });
+    groups.forEach((group) => group.hidden = !group.querySelector("[data-filter-text]:not([hidden])"));
+    empty.hidden = shown > 0;
+    status.textContent = terms.length ? `${shown} of ${rows.length} posts` : `${rows.length} posts`;
+  };
+  postFilter.closest("[hidden]").hidden = false;
+  postFilter.addEventListener("input", filterPosts);
+  filterPosts();
+}
+
+const sourceLink = document.querySelector("[data-source-link]");
+console.log(`Taking things apart is encouraged here.${sourceLink ? ` The source: ${sourceLink.href}` : ""}`);
 
 document.querySelectorAll("[data-copy-code]").forEach((button) => {
   button.classList.remove("hidden");
@@ -49,6 +108,107 @@ document.querySelectorAll(".prose-blog .code-frame").forEach((frame) => {
   frame.before(grid);
   grid.append(frame, next);
 });
+
+const scrollers = [...document.querySelectorAll(".prose-blog .code-frame pre, .prose-blog .table-wrap")];
+
+function markScrollEnd(scroller) {
+  (scroller.closest(".code-frame") || scroller).toggleAttribute("data-scroll-end", scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 1);
+}
+
+function checkOverflow(scroller) {
+  const frame = scroller.closest(".code-frame");
+  const overflows = scroller.scrollWidth > scroller.clientWidth;
+  if (!overflows) {
+    ["tabindex", "role", "aria-label"].forEach((name) => scroller.removeAttribute(name));
+  } else {
+    scroller.setAttribute("tabindex", "0");
+    scroller.setAttribute("role", "region");
+    if (frame) {
+      const title = frame.querySelector("figcaption > div:first-child")?.textContent.trim();
+      const language = frame.querySelector("code")?.dataset.lang;
+      scroller.setAttribute("aria-label", `Code: ${title || language || "snippet"}`);
+    } else {
+      scroller.setAttribute("aria-label", "Table");
+    }
+  }
+  (frame || scroller).toggleAttribute("data-overflow", overflows);
+  markScrollEnd(scroller);
+}
+
+if (scrollers.length) {
+  const observer = new ResizeObserver((entries) => entries.forEach((entry) => checkOverflow(entry.target)));
+  scrollers.forEach((scroller) => {
+    observer.observe(scroller);
+    scroller.addEventListener("scroll", () => markScrollEnd(scroller), { passive: true });
+  });
+}
+
+const toc = document.querySelector(".post-toc");
+if (toc) {
+  const button = toc.querySelector("button");
+  const inner = toc.querySelector(".post-toc-inner");
+  const wide = toc.closest(".ax-story") ? { matches: false } : matchMedia("(min-width: 88rem)");
+  const links = new Map(
+    [...toc.querySelectorAll('a[href^="#"]')].map((link) => [decodeURIComponent(link.hash.slice(1)), link]),
+  );
+  const headings = [...document.querySelectorAll(".prose-blog :is(h2, h3)[id]")].filter((heading) => links.has(heading.id));
+
+  toc.dataset.ready = "";
+  toc.dataset.collapsed = "";
+  button.addEventListener("click", () => {
+    const open = toc.toggleAttribute("data-collapsed");
+    button.setAttribute("aria-expanded", String(!open));
+  });
+  toc.addEventListener("click", (event) => {
+    const link = event.target.closest("a");
+    if (!link || wide.matches) return;
+    toc.dataset.collapsed = "";
+    button.setAttribute("aria-expanded", "false");
+    const target = document.getElementById(decodeURIComponent(link.hash.slice(1)));
+    if (!target) return;
+    target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+  });
+
+  const markCurrent = () => {
+    const line = innerHeight * 0.3;
+    const current = headings.filter((heading) => heading.getBoundingClientRect().top < line).pop();
+    links.forEach((link, id) => {
+      if (id === current?.id) {
+        link.setAttribute("aria-current", "true");
+        if (link.offsetTop < inner.scrollTop || link.offsetTop + link.offsetHeight > inner.scrollTop + inner.clientHeight) {
+          inner.scrollTop = link.offsetTop - inner.clientHeight / 2;
+        }
+      } else {
+        link.removeAttribute("aria-current");
+      }
+    });
+  };
+  const spy = new IntersectionObserver(markCurrent, { rootMargin: "-96px 0px -70% 0px" });
+  headings.forEach((heading) => spy.observe(heading));
+  addEventListener("scrollend", markCurrent, { passive: true });
+
+  const onScreen = new Set();
+  const wideObserver = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => entry.isIntersecting ? onScreen.add(entry.target) : onScreen.delete(entry.target));
+    toc.toggleAttribute("data-hidden", onScreen.size > 0);
+  });
+  const measureWide = () => {
+    const prose = document.querySelector(".prose-blog");
+    const edge = prose.getBoundingClientRect().right + 1;
+    wideObserver.disconnect();
+    onScreen.clear();
+    toc.removeAttribute("data-hidden");
+    [...prose.children].filter((child) => child.getBoundingClientRect().right > edge).forEach((child) => wideObserver.observe(child));
+  };
+  if (document.readyState === "complete") measureWide();
+  else addEventListener("load", measureWide);
+  let resizeTimer;
+  addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(measureWide, 150);
+  });
+}
 
 document.querySelectorAll("[data-copy-fediverse]").forEach((button) => {
   button.addEventListener("click", async () => {
@@ -97,16 +257,7 @@ document.querySelectorAll("[data-discussion-section]").forEach(async (section) =
     item.dataset.discussionUrl = link.url;
     anchor.href = link.url;
     anchor.rel = "noopener noreferrer";
-    anchor.className = "inline-flex min-h-11 items-center gap-2 rounded-lg border border-line px-4 py-2 text-sm font-semibold text-ink shadow-sm transition-colors";
-    if (source === "reddit") {
-      anchor.classList.add("hover:border-[#ff4500]", "hover:bg-[#ff4500]/10");
-    } else if (source === "hacker_news") {
-      anchor.classList.add("hover:border-[#ff6600]", "hover:bg-[#ff6600]/10");
-    } else if (source === "mastodon" || source === "fediverse") {
-      anchor.classList.add("hover:border-[#6364ff]", "hover:bg-[#6364ff]/10");
-    } else {
-      anchor.classList.add("hover:border-accent", "hover:bg-accent-soft");
-    }
+    anchor.className = "inline-flex min-h-11 items-center gap-2 rounded-lg border border-line px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-accent hover:bg-accent-soft";
     label.textContent = link.label || link.source || "Discussion";
     icon.setAttribute("viewBox", "0 0 24 24");
     icon.setAttribute("class", "size-5 shrink-0");
@@ -207,7 +358,7 @@ document.querySelectorAll("[data-discussion-section]").forEach(async (section) =
           timestamp.textContent = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(date);
         }
       }
-      content.className = "prose prose-sm mt-3 max-w-none break-words text-ink dark:prose-invert";
+      content.className = "reply-content mt-3 break-words text-sm leading-relaxed text-ink";
       content.innerHTML = reply.content;
       content.querySelectorAll("a").forEach((link) => {
         link.target = "_blank";
@@ -270,7 +421,9 @@ document.querySelectorAll("[data-discussion-section]").forEach(async (section) =
   } catch {
     // Front matter links remain usable when the optional backend is unavailable.
   } finally {
-    section.classList.toggle("hidden", knownUrls.size === 0 && renderedReplies === 0);
+    const isEmpty = knownUrls.size === 0 && renderedReplies === 0;
+    section.classList.toggle("hidden", isEmpty);
+    document.querySelectorAll(`[data-discussion-jump][href="#${CSS.escape(section.id)}"]`).forEach((link) => link.hidden = isEmpty);
     section.removeAttribute("aria-busy");
   }
 });

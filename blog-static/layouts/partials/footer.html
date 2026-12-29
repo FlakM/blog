@@ -1,7 +1,20 @@
-<!-- <h1>Mój footer</h1> -->
-
-
-<footer class="mx-auto mt-24 flex max-w-6xl items-center justify-between border-t border-line px-5 py-8 text-xs text-muted sm:px-8">
-  <span>&copy; {{ now.Year }} {{ .Site.Params.author }}</span>
-  <a href="{{ "index.xml" | relURL }}" class="font-medium transition-colors hover:text-accent">RSS</a>
+{{ $link := "inline-flex min-h-11 items-center px-2 text-muted transition-colors hover:text-accent" }}
+<footer class="mx-auto mt-24 max-w-4xl border-t border-line px-5 py-10 text-sm sm:px-8">
+  <nav aria-label="Footer" class="-mx-2 flex flex-wrap gap-x-2">
+    <a href="{{ "posts/" | relLangURL }}" class="{{ $link }}">Writing</a>
+    <a href="{{ "series/" | relLangURL }}" class="{{ $link }}">Series</a>
+    <a href="{{ "tags/" | relLangURL }}" class="{{ $link }}">Topics</a>
+    <a href="{{ "about/" | relLangURL }}" class="{{ $link }}">About</a>
+    <a href="{{ "index.xml" | relURL }}" class="{{ $link }}">RSS</a>
+    {{ range slice "Mastodon" "Github" }}
+      {{ range where $.Site.Params.social "name" . }}
+        <a href="{{ .url | safeURL }}" rel="{{ .rel | default "noopener" }}" class="{{ $link }}"{{ if eq .name "Github" }} data-source-link{{ end }}>{{ cond (eq .name "Github") "GitHub" .name }}</a>
+      {{ end }}
+    {{ end }}
+  </nav>
+  <p class="mt-4 leading-relaxed text-muted">Built with Hugo, Rust and NixOS.{{ with site.GetPage "/series/simple-personal-blog" }} This site is <a href="{{ .RelPermalink }}" class="inline py-2 text-accent underline decoration-transparent decoration-2 underline-offset-4 transition-colors hover:decoration-accent">its own series</a>.{{ end }}</p>
+  <div class="mt-2 flex flex-wrap items-center justify-between gap-x-6 text-muted">
+    <span>&copy; {{ now.Year }} {{ .Site.Params.author }}</span>
+    <a href="#main" class="{{ $link }} -mr-2">Back to top</a>
+  </div>
 </footer>

@@ -1,0 +1,16 @@
+{{- $sameAs := slice -}}
+{{- range site.Params.social }}{{ if hasPrefix .url "http" }}{{ $sameAs = $sameAs | append .url }}{{ end }}{{ end -}}
+{{- $person := dict "@type" "Person" "name" site.Params.author "url" site.Home.Permalink "sameAs" $sameAs -}}
+{{- $data := false -}}
+{{- if .IsHome -}}
+  {{- $site := dict "@type" "WebSite" "name" site.Title "url" site.Home.Permalink "description" (partial "head/description.html" .) -}}
+  {{- $data = dict "@context" "https://schema.org" "@graph" (slice $site $person) -}}
+{{- else if and .IsPage (eq .Type "posts") -}}
+  {{- $data = dict "@context" "https://schema.org" "@type" "BlogPosting" "headline" .Title "description" (partial "head/description.html" .) "datePublished" (.Date.Format "2006-01-02T15:04:05Z07:00") "dateModified" (.Lastmod.Format "2006-01-02T15:04:05Z07:00") "url" .Permalink "mainEntityOfPage" .Permalink "author" $person -}}
+  {{- with .Params.images -}}
+    {{- $images := slice -}}
+    {{- range . }}{{ $images = $images | append (. | absURL) }}{{ end -}}
+    {{- $data = merge $data (dict "image" $images) -}}
+  {{- end -}}
+{{- end -}}
+{{- with $data }}<script type="application/ld+json">{{ . | jsonify | safeJS }}</script>{{ end -}}

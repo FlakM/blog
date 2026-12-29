@@ -2,6 +2,8 @@
 title: "Your Editor Can’t Do This (Unless It’s Good like Neovim)"
 date: 2025-11-13T12:51:50+01:00
 draft: false
+tags: ["neovim", "tools", "productivity"]
+description: "How I copy a reference to an exact function at an exact commit from Neovim, paste it into my notes, and jump back to it days later."
 discussion_links:
   - source: hacker_news
     label: Hacker News

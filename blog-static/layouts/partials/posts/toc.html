@@ -1,0 +1,6 @@
+<nav class="post-toc" aria-label="On this page">
+  <div class="post-toc-inner">
+    <button type="button" aria-expanded="false" aria-controls="post-toc-list">On this page</button>
+    <div id="post-toc-list">{{ .TableOfContents | replaceRE `<nav id="TableOfContents">` `<div id="TableOfContents">` | replaceRE `</nav>` `</div>` | safeHTML }}</div>
+  </div>
+</nav>

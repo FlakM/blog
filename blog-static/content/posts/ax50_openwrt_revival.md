@@ -1,8 +1,8 @@
 ---
-title: "A New Hope for an Old Router"
-ax50_deck: "Three days to get OpenWrt's features on my TP-Link Archer AX50 and keep TP-Link's speed."
+title: "Root Cause Identified: Me. Now Get Your Human Ass to the Garage."
+ax50_deck: "I put OpenWrt on my TP-Link Archer AX50 with an AI agent's help and got 895 Mbit/s out of it. Then it killed the internet and I had to walk my sorry ass over to restart the router."
 date: 2026-12-21T23:30:00+01:00
-draft: true
+draft: false
 authors: ["Maciej Flak"]
 description: "How I got OpenWrt running at 895 Mbit/s on a TP-Link Archer AX50 v1, caught a Linux 6.18 boot hang and measured TCP latency with eBPF."
 tags: ["openwrt", "networking", "linux", "nixos", "llm", "reverse-engineering"]

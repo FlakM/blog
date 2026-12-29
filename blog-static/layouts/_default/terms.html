@@ -1,17 +1,32 @@
-{{ define "title" }}{{ .Title }} · {{ .Site.Title }}{{ end }}
+{{ define "title" }}{{ if eq .Data.Plural "tags" }}Topics{{ else }}{{ .Title }}{{ end }} · {{ .Site.Title }}{{ end }}
 {{ define "content" }}
-  <section class="mx-auto max-w-4xl px-5 pb-16 pt-16 sm:px-8 sm:pt-24">
-    <header class="mb-12 sm:mb-16">
-      <p class="font-mono text-xs uppercase tracking-[0.18em] text-accent">Browse by topic</p>
-      <h1 class="mt-4 text-5xl font-black tracking-[-0.05em] text-ink-strong sm:text-7xl">{{ .Title }}</h1>
+  {{ $hidden := apply (site.Params.hiddenTags | default slice) "lower" "." }}
+  {{ $common := slice }}
+  {{ $once := slice }}
+  {{ range .Data.Terms.ByCount }}
+    {{ if not (in $hidden (lower .Page.LinkTitle)) }}
+      {{ if ge .Count 2 }}{{ $common = $common | append . }}{{ else }}{{ $once = $once | append . }}{{ end }}
+    {{ end }}
+  {{ end }}
+  <section class="mx-auto max-w-4xl px-5 pb-16 pt-12 sm:px-8 sm:pt-16">
+    <header class="mb-10">
+      <p class="eyebrow">Browse by topic</p>
+      <h1 class="page-title mt-4">{{ if eq .Data.Plural "tags" }}Topics{{ else }}{{ .Title }}{{ end }}</h1>
     </header>
-    <div class="flex flex-wrap gap-3">
-      {{ range .Data.Terms.Alphabetical }}
-        <a href="{{ .Page.RelPermalink }}" class="group inline-flex items-center gap-3 rounded-2xl border border-line bg-panel px-5 py-3 font-semibold text-ink transition-all hover:-translate-y-0.5 hover:border-accent hover:text-accent">
-          {{ .Page.Title }}
-          <span class="rounded-full bg-panel-raised px-2 py-0.5 font-mono text-xs text-muted group-hover:bg-accent-soft group-hover:text-accent">{{ .Count }}</span>
-        </a>
-      {{ end }}
-    </div>
+    {{ with $common }}
+      <ul class="flex flex-wrap gap-2" role="list">
+        {{ range . }}
+          <li><a href="{{ .Page.RelPermalink }}" class="chip min-h-11 px-4 text-sm">{{ .Page.LinkTitle | lower }} · {{ .Count }}<span class="sr-only"> posts</span></a></li>
+        {{ end }}
+      </ul>
+    {{ end }}
+    {{ with $once }}
+      <h2 class="mt-12 text-xl font-bold tracking-[-0.02em] text-ink-strong">Mentioned once</h2>
+      <ul class="mt-3 flex flex-wrap gap-x-5" role="list">
+        {{ range sort . "Page.LinkTitle" }}
+          <li><a href="{{ .Page.RelPermalink }}" class="inline-flex min-h-9 items-center text-sm text-muted underline decoration-line underline-offset-4 transition-colors hover:text-accent hover:decoration-accent">{{ .Page.LinkTitle | lower }}</a></li>
+        {{ end }}
+      </ul>
+    {{ end }}
   </section>
 {{ end }}

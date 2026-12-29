@@ -2,6 +2,7 @@
 title: "Rustberry PI - LCD"
 date: 2020-07-01T14:20:17+02:00
 draft: false
+lang: pl
 authors: ["Maciej Flak"]
 images: [
     "/images/rustypi/lcd/20200718_204650.jpg",
