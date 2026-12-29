@@ -43,3 +43,6 @@ backend/target/
 node_modules/
 cv_marysia
 .claude/
+
+cv/build/
+examples/*/target/

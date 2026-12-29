@@ -1,0 +1,131 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/rendercv/rendercv/refs/tags/v2.8/schema.json
+cv:
+  name: Maciej Flak
+  headline: Rust Software Engineer
+  location: Gliwice, Poland
+  email: coder@flakm.com
+  photo: photo.jpg
+  website: https://flakm.com/
+  social_networks:
+    - network: GitHub
+      username: FlakM
+    - network: Mastodon
+      username: '@flakm@hachyderm.io'
+  sections:
+    summary:
+      - Backend engineer who builds and operates networked, critical services, mostly in Rust. I like hard debugging problems, measurable performance work and systems that stay up. I write about what I find at [flakm.com](https://flakm.com/).
+    experience:
+      - company: Modivo
+        position: Rust Software Engineer
+        start_date: 2023
+        end_date: 2025
+        highlights:
+          - Led backend development of mission-critical services in Rust
+          - Reduced latency on critical paths through profiling and performance tuning
+          - Introduced observability practices with Prometheus, OpenTelemetry and Grafana
+          - Redesigned CI/CD pipelines with a shift-left approach
+          - Migrated services to Kubernetes with zero downtime
+      - company: Flo Health
+        position: Scala Software Engineer
+        date: '2023'
+        highlights:
+          - Designed and maintained high-traffic Scala services on AWS in a polyglot system serving millions of active users
+          - Built shared Rust libraries implementing state-of-the-art privacy practices
+          - Created bindings in platform-specific languages so those libraries could be used across clients
+      - company: Ravenetics
+        position: Scala Software Engineer
+        start_date: 2019
+        end_date: 2023
+        highlights:
+          - Architected, built and maintained an AI chat agent system from the ground up
+          - Designed and implemented a custom programming language for chatbot behaviour
+          - Built front-end and backend services with real-time communication
+          - Designed data persistence on PostgreSQL and CockroachDB
+          - Trained and fine-tuned machine learning models to improve chatbot quality
+          - Planned customer deployments and worked with customers through rollout and maintenance
+      - company: ING Bank
+        position: Software Engineer & IT Designer
+        start_date: 2015
+        end_date: 2019
+        highlights:
+          - Contributed to the migration of the core banking system for card payments
+          - Introduced DevOps practices that improved team productivity
+          - Built and maintained internal tools for system monitoring and operations
+          - Contributed to strategies for improving system uptime and reliability
+    skills:
+      - label: Languages
+        details: Rust, Scala
+      - label: Strengths
+        details: Debugging difficult problems, system performance tuning, high availability, fighting technical debt
+      - label: Observability
+        details: Prometheus, OpenTelemetry, Grafana
+      - label: Platform
+        details: Linux, NixOS, Kubernetes, AWS, CI/CD
+      - label: Data
+        details: PostgreSQL, CockroachDB
+    writing:
+      - bullet: "[Phantom Menace: memory leak that wasn't there](https://flakm.com/posts/phantom_leak/): chasing a suspected leak in a Rust service on Kubernetes with eBPF, heaptrack and jemalloc profiling"
+      - bullet: '[Observability: CPU Usage](https://flakm.com/posts/observability/cpu_usage/): CPU analysis on Linux with vmstat, mpstat, perf and eBPF tools'
+      - bullet: '[Simple Personal Blog](https://flakm.com/series/simple-personal-blog/): a series on building, deploying and hardening this site with Rust, NixOS and Hetzner'
+    education:
+      - institution: University of Economics in Katowice
+        area: Computer Science
+        degree: Master's
+        start_date: 2015
+        end_date: 2017
+      - institution: University of Economics in Katowice
+        area: Computer Science
+        degree: Bachelor's
+        start_date: 2012
+        end_date: 2015
+      - institution: University of Economics in Katowice
+        area: Finance and Accounting
+        degree: Bachelor's
+        start_date: 2011
+        end_date: 2014
+    interests:
+      - Gravel cycling, self-hosting, embedded toys on the RP2040.
+design:
+  theme: classic
+  page:
+    size: a4
+    top_margin: 1.3cm
+    bottom_margin: 1.3cm
+    left_margin: 1.6cm
+    right_margin: 1.6cm
+    show_footer: false
+    show_top_note: false
+  colors:
+    name: rgb(16, 16, 14)
+    headline: rgb(17, 105, 92)
+    connections: rgb(17, 105, 92)
+    section_titles: rgb(17, 105, 92)
+    links: rgb(17, 105, 92)
+  typography:
+    alignment: left
+  header:
+    alignment: left
+    photo_width: 2.4cm
+    space_below_name: 0.4cm
+    space_below_headline: 0.4cm
+    space_below_connections: 0.4cm
+  section_titles:
+    space_above: 0.35cm
+    space_below: 0.2cm
+  sections:
+    show_time_spans_in: []
+    space_between_regular_entries: 0.8em
+  entries:
+    date_and_location_width: 2.6cm
+    degree_width: 1.9cm
+  templates:
+    single_date: YEAR
+locale:
+  language: english
+settings:
+  render_command:
+    output_folder: build
+    pdf_path: OUTPUT_FOLDER/resume.pdf
+    png_path: OUTPUT_FOLDER/resume.png
+    dont_generate_markdown: true
+    dont_generate_html: true
