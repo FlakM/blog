@@ -201,6 +201,7 @@
           filelog = {
             include = [
               "/var/log/nginx/access.log"
+              "/var/log/nginx/error.log"
               "/var/log/postgresql/*.log"
             ];
             start_at = "end";
@@ -440,6 +441,8 @@
             '"uri":"$uri",'
             '"status":$status,'
             '"bytes_sent":$body_bytes_sent,'
+            '"request_time":$request_time,'
+            '"referer":"$http_referer",'
             '"user_agent":"$http_user_agent"'
           '}';
 

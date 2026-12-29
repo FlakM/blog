@@ -511,6 +511,9 @@ in
     client.succeed("curl -fsS https://blog.local" + stylesheet)
     server.succeed("test -f /var/lib/static-website" + stylesheet)
 
+    missing = client.succeed("curl -s -w '%{http_code}' https://blog.local/no-such-page/")
+    assert missing.endswith("404") and "data-not-found" in missing, missing[-200:]
+
     subscribe = (
         "curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' "
         "https://blog.local/api/subscribe -d "

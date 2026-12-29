@@ -2,7 +2,7 @@
 {{ define "content" }}
   {{ $posts := (where site.RegularPages "Type" "posts").ByDate.Reverse }}
   {{ $link := "inline-flex min-h-11 items-center px-3 text-sm font-semibold text-accent underline decoration-transparent decoration-2 underline-offset-4 transition-colors hover:decoration-accent" }}
-  <section class="mx-auto grid min-h-[70vh] max-w-3xl place-items-center px-5 py-16 text-center sm:px-8">
+  <section data-not-found class="mx-auto grid min-h-[70vh] max-w-3xl place-items-center px-5 py-16 text-center sm:px-8">
     <div class="w-full">
       <p class="eyebrow">404</p>
       <h1 class="page-title mt-5">Nothing here.</h1>

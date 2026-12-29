@@ -42,6 +42,10 @@ document.querySelectorAll("header details").forEach((menu) => {
   });
 });
 
+if (document.querySelector("[data-not-found]")) {
+  addEventListener("DOMContentLoaded", () => window.plausible?.("404", { props: { path: location.pathname } }));
+}
+
 const postUrls = JSON.parse(document.getElementById("post-urls")?.textContent || "[]");
 document.querySelectorAll("[data-random-post]").forEach((button) => {
   if (!postUrls.length) return;
@@ -453,6 +457,7 @@ subscribeSections.forEach((section) => {
       });
       if (response.ok) {
         localStorage.setItem("subscribed", "1");
+        window.plausible?.("Subscribe", { props: { place: section.hasAttribute("data-subscribe-rail") ? "side" : "bottom" } });
         form.hidden = true;
         status.textContent = "Thanks, you're on the list.";
         subscribeSections.forEach((other) => other.hidden = other !== section);

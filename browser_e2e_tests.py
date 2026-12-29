@@ -176,6 +176,8 @@ class BlogE2ETests:
         response = await info.value
         assert response.status == 204, response.status
         await card.get_by_text("you're on the list").wait_for(state="visible")
+        events = await self.page.evaluate("(window.plausible.q || []).map((call) => call[0])")
+        assert "Subscribe" in events, events
         assert await self.page.locator("[data-subscribe-rail]").is_hidden()
         assert await self.page.locator("[data-subscribe-link]").is_hidden()
 

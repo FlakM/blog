@@ -13,6 +13,21 @@ in
       };
     };
 
+    # ClickHouse keeps its own debug logs forever, and Plausible reads none of them
+    clickhouse.serverConfig = lib.genAttrs [
+      "asynchronous_insert_log"
+      "asynchronous_metric_log"
+      "background_schedule_pool_log"
+      "metric_log"
+      "part_log"
+      "processors_profile_log"
+      "query_metric_log"
+      "query_thread_log"
+      "query_views_log"
+      "text_log"
+      "trace_log"
+    ] (_: { "@remove" = "1"; });
+
     nginx = {
       virtualHosts.${domain} = {
         forceSSL = true;

@@ -1,0 +1,3 @@
+{{ $plausible := .Site.Params.plausibleAnalytics }}
+<script>window.plausible = window.plausible || function () { (window.plausible.q = window.plausible.q || []).push(arguments) }</script>
+<script defer data-domain="{{ $plausible.domain }}" src="https://{{ $plausible.serverURL }}/js/script.file-downloads.outbound-links.js"></script>

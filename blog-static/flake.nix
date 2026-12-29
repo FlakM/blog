@@ -108,6 +108,7 @@
               };
 
               services.nginx.virtualHosts.${cfg.domain} = {
+                extraConfig = "error_page 404 /404.html;";
                 locations."~ ^/(?:css|js)/" = {
                   root = "${website}";
                   tryFiles = "$uri @previous-assets";
