@@ -95,7 +95,29 @@
             };
 
             config = mkIf cfg.enable {
+              # Cached pages keep asking for the fingerprinted assets of older builds.
+              systemd.services.static-website-assets = {
+                wantedBy = [ "multi-user.target" ];
+                before = [ "nginx.service" ];
+                serviceConfig = {
+                  Type = "oneshot";
+                  RemainAfterExit = true;
+                  StateDirectory = "static-website";
+                };
+                script = "cp -r --no-preserve=mode ${website}/css ${website}/js /var/lib/static-website/";
+              };
+
               services.nginx.virtualHosts.${cfg.domain} = {
+                locations."~ ^/(?:css|js)/" = {
+                  root = "${website}";
+                  tryFiles = "$uri @previous-assets";
+                  extraConfig = ''
+                    add_header Cache-Control "public, max-age=3600";
+                  '';
+                };
+                locations."@previous-assets" = {
+                  root = "/var/lib/static-website";
+                };
                 locations."/" = {
                   root = "${website}";
                   tryFiles = "$uri $uri/ =404";

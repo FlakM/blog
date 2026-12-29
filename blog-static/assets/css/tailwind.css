@@ -785,6 +785,28 @@
     }
   }
 
+  .subscribe-rail {
+    display: none;
+  }
+
+  @media (min-width: 80rem) {
+    .subscribe-rail {
+      position: fixed;
+      left: 1.5rem;
+      bottom: 1.5rem;
+      display: block;
+      width: 11.5rem;
+      visibility: hidden;
+      opacity: 0;
+      transition: opacity 0.3s, visibility 0.3s;
+    }
+
+    .subscribe-rail[data-visible] {
+      visibility: visible;
+      opacity: 1;
+    }
+  }
+
   .react-btn {
     touch-action: manipulation;
     user-select: none;

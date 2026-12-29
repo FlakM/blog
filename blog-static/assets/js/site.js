@@ -427,3 +427,97 @@ document.querySelectorAll("[data-discussion-section]").forEach(async (section) =
     section.removeAttribute("aria-busy");
   }
 });
+
+const subscribeSections = [...document.querySelectorAll("[data-subscribe]")];
+
+subscribeSections.forEach((section) => {
+  const form = section.querySelector("[data-subscribe-form]");
+  const status = section.querySelector("[data-subscribe-status]");
+  const button = form.querySelector("button");
+  if (localStorage.getItem("subscribed")) return;
+  section.hidden = false;
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    button.disabled = true;
+    status.textContent = "";
+    try {
+      const response = await fetch(`${section.dataset.apiBase.replace(/\/$/, "")}/subscribe`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: form.elements.email.value,
+          website: form.elements.website.value,
+          post_slug: section.dataset.postSlug,
+        }),
+      });
+      if (response.ok) {
+        localStorage.setItem("subscribed", "1");
+        form.hidden = true;
+        status.textContent = "Thanks, you're on the list.";
+        subscribeSections.forEach((other) => other.hidden = other !== section);
+        document.querySelectorAll("[data-subscribe-link]").forEach((link) => link.hidden = true);
+        return;
+      }
+      status.textContent = response.status === 422
+        ? "That address doesn't look right. Mind checking it?"
+        : response.status === 429
+          ? "Too many tries. Give it a minute."
+          : "That didn't work. Try again later?";
+    } catch {
+      status.textContent = "That didn't work. Try again later?";
+    }
+    button.disabled = false;
+  });
+});
+
+document.querySelectorAll("[data-subscribe-link]").forEach((link) => {
+  link.hidden = Boolean(localStorage.getItem("subscribed"));
+  link.addEventListener("click", (event) => {
+    event.preventDefault();
+    document.getElementById("subscribe").scrollIntoView({ block: "center" });
+    document.getElementById("subscribe-email").focus({ preventScroll: true });
+  });
+});
+
+document.querySelectorAll("[data-subscribe-rail]").forEach((rail) => {
+  if (rail.hidden) return;
+  if (localStorage.getItem("subscribe-dismissed")) {
+    rail.hidden = true;
+    return;
+  }
+
+  const article = rail.closest("article");
+  const header = article.querySelector("header");
+  const content = [...article.querySelector(".prose-blog").children];
+  let queued = false;
+
+  // Show only while reading, and never on top of content wider than the text column.
+  function update() {
+    queued = false;
+    if (rail.contains(document.activeElement)) return;
+    const box = rail.getBoundingClientRect();
+    const reading = header.getBoundingClientRect().bottom < 0
+      && article.querySelector("footer").getBoundingClientRect().top > innerHeight;
+    const covered = content.some((element) => {
+      const rect = element.getBoundingClientRect();
+      return rect.left < box.right && rect.top < box.bottom && rect.bottom > box.top;
+    });
+    rail.toggleAttribute("data-visible", reading && !covered);
+  }
+
+  function schedule() {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(update);
+  }
+
+  addEventListener("scroll", schedule, { passive: true });
+  addEventListener("resize", schedule);
+  rail.addEventListener("focusout", schedule);
+  rail.querySelector("[data-subscribe-dismiss]").addEventListener("click", () => {
+    localStorage.setItem("subscribe-dismissed", "1");
+    rail.hidden = true;
+  });
+  update();
+});

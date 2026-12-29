@@ -1,0 +1,14 @@
+{{ $slug := .File.TranslationBaseName }}
+{{ with .Params.slug }}{{ $slug = . }}{{ end }}
+<aside class="subscribe-rail" aria-label="New posts by email" data-subscribe data-subscribe-rail data-api-base="{{ .Site.Params.likes.apiBase | default "/api" }}" data-post-slug="{{ $slug }}" hidden>
+  <form data-subscribe-form>
+    <label for="subscribe-email-rail" class="text-sm leading-snug text-muted">New posts by email, once I build that part?</label>
+    <input id="subscribe-email-rail" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com" class="mt-2 min-h-9 w-full min-w-0 rounded-lg border border-line bg-canvas px-3 py-1 text-sm text-ink placeholder:text-muted focus:border-accent">
+    <div class="hidden" aria-hidden="true"><input name="website" type="text" tabindex="-1" autocomplete="off"></div>
+    <div class="mt-2 flex items-center justify-between text-xs">
+      <button type="submit" class="min-h-8 font-bold text-accent hover:underline disabled:opacity-50">Keep me posted</button>
+      <button type="button" class="min-h-8 text-muted hover:text-ink" data-subscribe-dismiss>Not now</button>
+    </div>
+  </form>
+  <p class="mt-1 text-xs text-muted empty:hidden" data-subscribe-status role="status"></p>
+</aside>

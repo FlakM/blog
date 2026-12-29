@@ -20,6 +20,7 @@ mod fediverse;
 mod hugo_posts;
 mod likes;
 mod observability;
+mod subscribers;
 
 #[tokio::main]
 #[instrument]
@@ -112,6 +113,7 @@ async fn main() -> Result<(), Error> {
             "/discussions/{post_slug}",
             get(discussions::get_discussion_links),
         )
+        .route("/subscribe", post(subscribers::subscribe))
         .route("/health", get(health_check))
         .merge(fediverse::router(fediverse_config))
         .layer(middleware::from_fn(correlation::correlation_middleware))

@@ -1,0 +1,15 @@
+{{ $slug := .File.TranslationBaseName }}
+{{ with .Params.slug }}{{ $slug = . }}{{ end }}
+<section id="subscribe" class="mt-10 scroll-mt-24 rounded-2xl border border-line bg-panel p-5 sm:p-6" aria-labelledby="subscribe-heading" data-subscribe data-api-base="{{ .Site.Params.likes.apiBase | default "/api" }}" data-post-slug="{{ $slug }}" hidden>
+  <h2 id="subscribe-heading" class="font-mono text-xs font-bold uppercase tracking-[0.16em] text-accent">New posts by email</h2>
+  <form class="mt-2" data-subscribe-form>
+    <p class="max-w-xl text-sm leading-relaxed text-muted">Made it this far? Leave your email and I'll write when there's a new post. The mailing part isn't built yet, so for now you're just on the list. I won't use it for anything else.</p>
+    <div class="mt-4 flex flex-col gap-3 sm:flex-row">
+      <label for="subscribe-email" class="sr-only">Email address</label>
+      <input id="subscribe-email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com" class="min-h-11 w-full min-w-0 rounded-xl border border-line bg-canvas px-4 py-2 text-base text-ink placeholder:text-muted focus:border-accent sm:max-w-sm">
+      <div class="hidden" aria-hidden="true"><input name="website" type="text" tabindex="-1" autocomplete="off"></div>
+      <button type="submit" class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-line bg-panel-raised px-4 py-2 text-sm font-bold text-ink transition-colors hover:border-accent hover:bg-accent-soft hover:text-accent disabled:opacity-50">Keep me posted</button>
+    </div>
+  </form>
+  <p class="mt-3 text-sm text-muted empty:hidden" data-subscribe-status role="status"></p>
+</section>

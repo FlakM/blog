@@ -6,3 +6,4 @@ pub mod fediverse;
 pub mod hugo_posts;
 pub mod likes;
 pub mod observability;
+pub mod subscribers;
