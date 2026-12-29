@@ -266,7 +266,6 @@ in
       
       # Configure backend to send telemetry to local collector
       systemd.services.backend.environment = {
-        OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4317";
         SERVICE_NAME = "blog-backend-test";
         SERVICE_VERSION = "test";
       };

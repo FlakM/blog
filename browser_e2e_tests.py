@@ -99,165 +99,87 @@ class BlogE2ETests:
         heading = await self.page.locator("h1").text_content()
         assert "Automating the pain away" in heading, f"Expected heading to contain 'Automating the pain away', got: {heading}"
         
-        # Verify like button is present
-        like_button = self.page.locator(f"#like-btn-{self.post_slug}")
-        await like_button.wait_for(state="visible")
-        
-        # Take screenshot showing the like button
-        await self.take_screenshot("like_button_visible")
-        
-        button_text = await like_button.text_content()
-        assert "Like" in button_text, f"Expected like button to contain 'Like', got: {button_text}"
+        await self.reaction("heart").wait_for(state="visible")
         
         cprint("✓ Blog page loads correctly", "green")
     
-    async def test_like_count_loads(self):
-        """Test that the like count loads and displays correctly."""
-        cprint("Testing like count loads...", "blue")
-        
-        url = f"{self.base_url}/posts/automate_boring_stuff"
-        await self.page.goto(url)
+    async def open_post(self):
+        await self.page.goto(f"{self.base_url}/posts/{self.post_slug}")
         await self.page.wait_for_load_state("networkidle")
-        
-        # Wait for like count to load (should change from "Loading...")
-        like_count = self.page.locator(f"#count-{self.post_slug}")
-        
-        # Wait for like count to show actual number (not "Loading...")
-        await self.page.wait_for_function(
-            f"document.getElementById('count-{self.post_slug}').textContent !== 'Loading...'",
-            timeout=10000
-        )
-        
-        count_text = await like_count.text_content()
-        # The count element just shows the number, not the word "likes"
-        assert count_text.isdigit(), f"Expected like count to be a number, got: {count_text}"
-        
-        # Extract number from like count
-        import re
-        match = re.search(r'(\d+)', count_text)
-        assert match, f"Expected like count to contain a number, got: {count_text}"
-        
-        initial_count = int(match.group(1))
-        cprint(f"✓ Like count loads correctly: {initial_count} likes", "green")
-        
-        return initial_count
-    
-    async def test_like_button_interaction(self):
-        """Test clicking the like button and verifying UI updates."""
-        cprint("Testing like button interaction...", "blue")
-        
-        url = f"{self.base_url}/posts/automate_boring_stuff"
-        await self.page.goto(url)
+
+    def reaction(self, key):
+        return self.page.locator(f'#like-section-{self.post_slug} [data-react="{key}"]')
+
+    async def reaction_count(self, key):
+        return int(await self.reaction(key).locator("[data-count]").text_content())
+
+    async def test_reaction_counts_load(self):
+        """Test that reaction counts match the API."""
+        cprint("Testing reaction counts load...", "blue")
+
+        async with self.page.expect_response(f"**/api/likes/{self.post_slug}") as info:
+            await self.page.goto(f"{self.base_url}/posts/{self.post_slug}")
+        response = await info.value
+        data = await response.json()
         await self.page.wait_for_load_state("networkidle")
-        
-        # Get initial like count
-        initial_count = await self.test_like_count_loads()
-        
-        # Take screenshot before clicking
-        await self.take_screenshot("before_like_click")
-        
-        # Click the like button
-        like_button = self.page.locator(f"#like-btn-{self.post_slug}")
-        await like_button.click()
-        
-        # Take screenshot immediately after click
-        await self.take_screenshot("after_like_click")
-        
-        # Wait for button to be disabled and heart to show spinner (or skip if too fast)
-        try:
-            await self.page.wait_for_function(
-                f"document.getElementById('like-btn-{self.post_slug}').disabled",
-                timeout=2000
-            )
-        except Exception:
-            # Button state might change too quickly, continue with test
-            cprint("Button state changed too quickly to catch disabled state", "yellow")
-        
-        # Take screenshot during processing
-        await self.take_screenshot("like_processing")
-        
-        # Wait for final state (button re-enabled)
-        await self.page.wait_for_function(
-            f"!document.getElementById('like-btn-{self.post_slug}').disabled",
-            timeout=10000
-        )
-        
-        # Take screenshot of final state
-        await self.take_screenshot("like_final_state")
-        
-        # Check final button state
-        final_button_text = await like_button.text_content()
-        
-        # Check if like was successful by looking at the button state
-        if await like_button.evaluate("el => el.classList.contains('liked')"):
-            # Success case - verify like count increased
-            cprint("✓ Like button shows success state", "green")
-            
-            # Wait for like count to update
-            await self.page.wait_for_function(
-                f"parseInt(document.getElementById('count-{self.post_slug}').textContent) > {initial_count}",
-                timeout=5000
-            )
-            
-            final_count_text = await self.page.locator(f"#count-{self.post_slug}").text_content()
-            import re
-            match = re.search(r'(\d+)', final_count_text)
-            final_count = int(match.group(1)) if match else 0
-            
-            assert final_count > initial_count, f"Expected like count to increase from {initial_count}, got {final_count}"
-            cprint(f"✓ Like count increased from {initial_count} to {final_count}", "green")
-            
-            # Take screenshot showing success
-            await self.take_screenshot("like_success")
-            
-        else:
-            # Rate limited case - check for error message
-            error_message = self.page.locator(f"#like-message-{self.post_slug}")
-            if await error_message.is_visible():
-                error_text = await error_message.text_content()
-                cprint(f"✓ Rate limiting working: {error_text}", "green")
-                await self.take_screenshot("rate_limited")
-            else:
-                cprint("✓ Like button returned to normal state (possible rate limiting)", "yellow")
-                await self.take_screenshot("like_normal_state")
-    
+        assert await self.reaction_count("heart") == data["reactions"].get("heart", 0)
+
+        cprint("✓ Reaction counts load correctly", "green")
+
+    async def test_smashing_reactions(self):
+        """Test that repeated clicks are batched, counted and persisted."""
+        cprint("Testing reaction smashing...", "blue")
+
+        await self.open_post()
+        before = await self.reaction_count("crab")
+        async with self.page.expect_response(f"**/api/like/{self.post_slug}") as info:
+            for _ in range(5):
+                await self.reaction("crab").dispatch_event("click")
+        response = await info.value
+        data = await response.json()
+        assert data["success"], data
+        assert data["reactions"]["crab"] == before + 5, data
+        await self.take_screenshot("reactions_smashed")
+
+        await self.open_post()
+        assert await self.reaction_count("crab") == before + 5, "reactions did not persist"
+
+        cprint("✓ Repeated reactions are counted and persisted", "green")
+
     async def test_javascript_error_handling(self):
-        """Test JavaScript error handling when backend is unavailable."""
+        """Test the message shown when the backend is unavailable."""
         cprint("Testing JavaScript error handling...", "blue")
-        
-        url = f"{self.base_url}/posts/automate_boring_stuff"
-        await self.page.goto(url)
-        await self.page.wait_for_load_state("networkidle")
-        
-        # Intercept and block API requests to simulate backend failure
-        await self.page.route("**/api/like/**", lambda route: route.abort())
-        
-        # Take screenshot before simulated error
-        await self.take_screenshot("before_error_test")
-        
-        # Click the like button
-        like_button = self.page.locator(f"#like-btn-{self.post_slug}")
-        await like_button.click()
-        
-        # Wait for error state
-        await self.page.wait_for_function(
-            f"document.getElementById('like-message-{self.post_slug}').style.display !== 'none'",
-            timeout=10000
-        )
-        
-        # Take screenshot showing error message
-        await self.take_screenshot("error_message_displayed")
-        
-        # Verify error message is displayed
-        error_message = self.page.locator(f"#like-message-{self.post_slug}")
-        error_text = await error_message.text_content()
-        
-        assert "error" in error_text.lower(), f"Expected error message to contain 'error', got: {error_text}"
-        cprint(f"✓ JavaScript error handling works: {error_text}", "green")
-        
-        # Verify button returns to normal state
-        final_button_text = await like_button.text_content()
-        assert "Like" in final_button_text, f"Expected button to return to 'Like' state, got: {final_button_text}"
+
+        await self.open_post()
+        pattern = "**/api/like/**"
+        await self.page.route(pattern, lambda route: route.abort())
+        try:
+            await self.reaction("heart").dispatch_event("click")
+            message = self.page.locator(f"#like-section-{self.post_slug} [data-like-message]")
+            await message.wait_for(state="visible", timeout=10000)
+            assert "Could not save" in await message.text_content()
+            await self.take_screenshot("error_message_displayed")
+        finally:
+            await self.page.unroute(pattern)
+
+        cprint("✓ JavaScript error handling works", "green")
+
+    async def test_subscribe(self):
+        """Test that signing up confirms and hides the other signup spots."""
+        cprint("Testing email signup...", "blue")
+
+        await self.open_post()
+        card = self.page.locator("#subscribe")
+        await card.locator('input[name="email"]').fill("reader@example.com")
+        async with self.page.expect_response("**/api/subscribe") as info:
+            await card.locator('button[type="submit"]').click()
+        response = await info.value
+        assert response.status == 204, response.status
+        await card.get_by_text("you're on the list").wait_for(state="visible")
+        assert await self.page.locator("[data-subscribe-rail]").is_hidden()
+        assert await self.page.locator("[data-subscribe-link]").is_hidden()
+
+        cprint("✓ Email signup works", "green")
 
     async def test_fediverse_replies_render_as_thread(self):
         """Test that public Fediverse replies render as a nested thread."""
@@ -320,7 +242,7 @@ class BlogE2ETests:
             assert await root.locator("article > a img").get_attribute("src") == "https://social.example/avatars/alice.png", "remote avatar is missing"
             assert await child.get_by_text("Edited", exact=True).count() == 1, "edited marker is missing"
             assert await child.locator("article > a span").text_content() == "B", "fallback avatar is missing"
-            assert await root.locator(".prose a").get_attribute("rel") == "nofollow ugc noopener noreferrer", "reply link rel is unsafe"
+            assert await root.locator(".reply-content a").first.get_attribute("rel") == "nofollow ugc noopener noreferrer", "reply link rel is unsafe"
             assert await section.locator("[data-reply-count]").text_content() == "2 replies"
             assert await section.locator("[data-boost-count]").text_content() == "1 boost"
         finally:
@@ -350,8 +272,7 @@ class BlogE2ETests:
             # Take screenshot of responsive layout
             await self.take_screenshot(f"responsive_{viewport['name'].lower()}")
             
-            # Verify like button is visible and clickable
-            like_button = self.page.locator(f"#like-btn-{self.post_slug}")
+            like_button = self.reaction("heart")
             await like_button.wait_for(state="visible")
             
             # Check button is not hidden or overlapped
@@ -360,59 +281,6 @@ class BlogE2ETests:
             assert button_box['width'] > 0 and button_box['height'] > 0, f"Like button has zero dimensions on {viewport['name']} viewport"
             
             cprint(f"✓ Like button visible and properly sized on {viewport['name']}", "green")
-    
-    async def test_user_journey_multiple_interactions(self):
-        """Test complete user journey with multiple interactions."""
-        cprint("Testing complete user journey...", "blue")
-        
-        url = f"{self.base_url}/posts/automate_boring_stuff"
-        await self.page.goto(url)
-        await self.page.wait_for_load_state("networkidle")
-        
-        # Take screenshot of initial page
-        await self.take_screenshot("user_journey_start")
-        
-        # Simulate reading the blog post (scroll down)
-        await self.page.evaluate("window.scrollTo(0, document.body.scrollHeight / 2)")
-        await asyncio.sleep(1)
-        
-        # Take screenshot after scrolling
-        await self.take_screenshot("user_journey_scrolled")
-        
-        # Scroll back to like button
-        await self.page.evaluate(f"document.getElementById('like-btn-{self.post_slug}').scrollIntoView()")
-        await asyncio.sleep(0.5)
-        
-        # Get initial like count
-        await self.page.wait_for_function(
-            f"document.getElementById('count-{self.post_slug}').textContent !== 'Loading...'",
-            timeout=10000
-        )
-        
-        # Try to like the post
-        like_button = self.page.locator(f"#like-btn-{self.post_slug}")
-        await like_button.click()
-        
-        # Wait for interaction to complete
-        await asyncio.sleep(3)
-        
-        # Simulate page refresh (user comes back later)
-        await self.page.reload()
-        await self.page.wait_for_load_state("networkidle")
-        
-        # Verify like count persists after refresh
-        await self.page.wait_for_function(
-            f"document.getElementById('count-{self.post_slug}').textContent !== 'Loading...'",
-            timeout=10000
-        )
-        
-        # Take screenshot after refresh
-        await self.take_screenshot("user_journey_after_refresh")
-        
-        final_count_text = await self.page.locator(f"#count-{self.post_slug}").text_content()
-        assert final_count_text.isdigit(), f"Like count not displayed correctly after refresh: {final_count_text}"
-        
-        cprint("✓ User journey completed successfully with persistence", "green")
 
 
 async def run_browser_e2e_tests(server, client):
@@ -437,12 +305,12 @@ async def run_browser_e2e_tests(server, client):
         
         # Run all browser tests
         await tests.test_blog_page_loads()
-        await tests.test_like_count_loads()
-        await tests.test_like_button_interaction()
+        await tests.test_reaction_counts_load()
+        await tests.test_smashing_reactions()
         await tests.test_javascript_error_handling()
         await tests.test_fediverse_replies_render_as_thread()
         await tests.test_responsive_design()
-        await tests.test_user_journey_multiple_interactions()
+        await tests.test_subscribe()
         
         cprint("All browser E2E tests passed! ✓", "green", attrs=["bold"])
         
@@ -498,12 +366,12 @@ async def main():
         
         # Run all browser tests
         await tests.test_blog_page_loads()
-        await tests.test_like_count_loads()
-        await tests.test_like_button_interaction()
+        await tests.test_reaction_counts_load()
+        await tests.test_smashing_reactions()
         await tests.test_javascript_error_handling()
         await tests.test_fediverse_replies_render_as_thread()
         await tests.test_responsive_design()
-        await tests.test_user_journey_multiple_interactions()
+        await tests.test_subscribe()
         
         cprint("All browser E2E tests passed! ✓", "green", attrs=["bold"])
         

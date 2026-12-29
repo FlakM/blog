@@ -88,13 +88,10 @@ def run_integration_tests(server, client):
         server.succeed("systemctl is-active opentelemetry-collector.service")
     )
 
-    # Test 6: Verify metrics endpoint (if available)
-    try:
-        test_step("Metrics endpoint", lambda:
-            client.succeed("curl -s http://server:9090/metrics | grep -q 'blog_'")
-        )
-    except:
-        cprint("  Metrics endpoint not available (expected in some configurations)", "yellow")
+    # Test 6: Metrics are served on localhost only
+    test_step("Metrics endpoint", lambda:
+        server.succeed("curl -fsS http://127.0.0.1:9090/metrics | grep blog_ >/dev/null")
+    )
 
     # Test 7: Test error handling - like non-existent post
     def test_error_handling():
