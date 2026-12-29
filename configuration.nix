@@ -431,6 +431,11 @@
     nginx = {
       enable = true;
       appendHttpConfig = ''
+        # The requested path, before index or error page rewrites, without the query
+        map $request_uri $request_path {
+          "~^(?<requested>[^?]*)" $requested;
+        }
+
         # JSON access logs for easier ingestion (e.g., Coralogix)
         log_format main_json escape=json
           '{'
@@ -438,7 +443,7 @@
             '"remote_addr":"$remote_addr",'
             '"host":"$host",'
             '"method":"$request_method",'
-            '"uri":"$uri",'
+            '"uri":"$request_path",'
             '"status":$status,'
             '"bytes_sent":$body_bytes_sent,'
             '"request_time":$request_time,'
