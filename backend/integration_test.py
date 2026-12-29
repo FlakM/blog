@@ -105,20 +105,21 @@ def run_integration_tests(server, client):
 
     test_step("Error handling for non-existent post", test_error_handling)
 
-    # Test 8: Test rate limiting - try to like same post twice quickly
-    def test_rate_limiting():
-        # First like should succeed - just ensure it returns valid JSON
-        result1 = client.succeed("curl -s -X POST http://server/api/like/test-post")
-        json.loads(result1)  # Validate JSON format
-        
-        # Second like within the hour should be rate limited
-        result2 = client.succeed("curl -s -X POST http://server/api/like/test-post") 
-        data2 = json.loads(result2)
-        
-        # At least one should mention rate limiting
-        assert data2["success"] == False or "hour" in data2["message"].lower()
+    # Test 8: Smashing - repeated likes and other reactions all count
+    def test_smashing():
+        before = json.loads(client.succeed("curl -s http://server/api/likes/test-post"))["total_likes"]
+        client.succeed("curl -s -X POST http://server/api/like/test-post")
+        body = "-H 'content-type: application/json' -d '{\"reaction\":\"crab\",\"count\":7}'"
+        data = json.loads(client.succeed(f"curl -s -X POST {body} http://server/api/like/test-post"))
+        assert data["success"] == True
+        assert data["total_likes"] == before + 8
+        assert data["reactions"]["crab"] >= 7
 
-    test_step("Rate limiting", test_rate_limiting)
+        body = "-H 'content-type: application/json' -d '{\"reaction\":\"nope\"}'"
+        status = client.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' -X POST {body} http://server/api/like/test-post")
+        assert status == "422", status
+
+    test_step("Smashing reactions", test_smashing)
 
     # Test 9: OpenTelemetry export functionality
     def test_otel_export():
