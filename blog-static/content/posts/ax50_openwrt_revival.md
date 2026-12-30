@@ -5,6 +5,7 @@ date: 2026-12-21T23:30:00+01:00
 draft: false
 authors: ["Maciej Flak"]
 description: "How I got OpenWrt running at 895 Mbit/s on a TP-Link Archer AX50 v1, caught a Linux 6.18 boot hang and measured TCP latency with eBPF."
+images: ["/images/ax50/preview.png"]
 tags: ["openwrt", "networking", "linux", "nixos", "llm", "reverse-engineering"]
 ---
 
@@ -12,7 +13,7 @@ I'm standing in my garage, pressing the reset button on a router. An AI agent ju
 
 Fuck, how did I get here?
 
-A few weeks earlier Fable 5.2 came out. That day I ran a simple security audit on our codebase and I was speechless. I've been working ever since on closing the dumbest bugs and configurations left everywhere like candies.
+A few weeks earlier Fable 5.2 came out. That day I ran a simple security audit on a codebase I work on and I was speechless. I've been working ever since on closing the dumbest bugs and configurations left everywhere like candies.
 
 The endless shit-river of security vulnerabilities everywhere didn't help either. I'm certain that someone at Anthropic fucked the guards up and over time they closed the gates down.
 
