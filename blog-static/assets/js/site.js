@@ -526,3 +526,72 @@ document.querySelectorAll("[data-subscribe-rail]").forEach((rail) => {
   });
   update();
 });
+
+const imageLinks = [...document.querySelectorAll("a[href]")].filter(
+  (link) => link.querySelector("img") && /\.(avif|gif|jpe?g|png|svg|webp)$/i.test(link.pathname),
+);
+if (imageLinks.length && window.HTMLDialogElement) {
+  const lightbox = document.createElement("dialog");
+  lightbox.className = "lightbox";
+  lightbox.setAttribute("aria-label", "Enlarged image");
+  lightbox.innerHTML = `
+    <button type="button" class="lightbox-close" aria-label="Close image">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+    <div class="lightbox-view"><img alt=""></div>
+    <div class="lightbox-caption"></div>`;
+  document.body.append(lightbox);
+  const view = lightbox.querySelector(".lightbox-view");
+  const image = view.querySelector("img");
+  const caption = lightbox.querySelector(".lightbox-caption");
+  let opener;
+
+  function openLightbox(link) {
+    const thumb = link.querySelector("img");
+    const text = link.closest("figure")?.querySelector("figcaption");
+    opener = link;
+    image.src = thumb.currentSrc || thumb.src;
+    image.alt = thumb.alt;
+    image.style.setProperty("--w", thumb.getAttribute("width") || thumb.naturalWidth);
+    image.style.setProperty("--h", thumb.getAttribute("height") || thumb.naturalHeight);
+    caption.replaceChildren(...(text?.cloneNode(true).childNodes || []));
+    caption.hidden = !text;
+    lightbox.removeAttribute("data-zoomed");
+
+    const full = new Image();
+    full.src = link.href;
+    full.decode().then(() => { if (opener === link) image.src = link.href; }, () => {});
+
+    lightbox.showModal();
+    // The extra history entry lets Back close the image instead of leaving the post.
+    history.pushState({ lightbox: true }, "");
+  }
+
+  imageLinks.forEach((link) => {
+    link.dataset.lightbox = "";
+    link.setAttribute("aria-haspopup", "dialog");
+    link.addEventListener("click", (event) => {
+      if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      openLightbox(link);
+    });
+  });
+
+  image.addEventListener("click", (event) => {
+    const before = image.getBoundingClientRect();
+    const x = (event.clientX - before.left) / before.width;
+    const y = (event.clientY - before.top) / before.height;
+    lightbox.toggleAttribute("data-zoomed");
+    view.scrollTo(image.offsetWidth * x - view.clientWidth / 2, image.offsetHeight * y - view.clientHeight / 2);
+  });
+  lightbox.addEventListener("click", (event) => {
+    if (event.target !== image && !caption.contains(event.target)) lightbox.close();
+  });
+  lightbox.addEventListener("close", () => {
+    if (history.state?.lightbox) history.back();
+    opener.focus({ preventScroll: true });
+  });
+  addEventListener("popstate", () => {
+    if (lightbox.open) lightbox.close();
+  });
+}

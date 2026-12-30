@@ -183,6 +183,43 @@ class BlogE2ETests:
 
         cprint("✓ Email signup works", "green")
 
+    async def test_image_lightbox(self):
+        """Test that images open over the post and every way out returns to it."""
+        cprint("Testing image lightbox...", "blue")
+
+        url = f"{self.base_url}/posts/heap_allocation/"
+        await self.page.goto(url)
+        await self.page.wait_for_load_state("networkidle")
+        link = self.page.locator("a[data-lightbox]").first
+        dialog = self.page.locator("dialog.lightbox")
+        await self.page.evaluate("addEventListener('click', () => window.clickedAt = scrollY, true)")
+
+        async def click_x():
+            await dialog.get_by_role("button", name="Close image").click()
+
+        async def click_backdrop():
+            await self.page.mouse.click(5, 400)
+
+        closers = {
+            "X": click_x,
+            "Escape": lambda: self.page.keyboard.press("Escape"),
+            "backdrop": click_backdrop,
+            "Back": lambda: self.page.evaluate("history.back()"),
+        }
+        for name, close in closers.items():
+            await link.click()
+            before = await self.page.evaluate("clickedAt")
+            await dialog.wait_for(state="visible")
+            assert self.page.url == url, (name, self.page.url)
+            await close()
+            await dialog.wait_for(state="hidden")
+            await self.page.wait_for_function("!history.state?.lightbox")
+            assert self.page.url == url, (name, self.page.url)
+            assert abs(await self.page.evaluate("scrollY") - before) <= 1, name
+            assert await link.evaluate("(element) => element === document.activeElement"), name
+
+        cprint("✓ Image lightbox works", "green")
+
     async def test_fediverse_replies_render_as_thread(self):
         """Test that public Fediverse replies render as a nested thread."""
         cprint("Testing Fediverse reply rendering...", "blue")
@@ -313,6 +350,7 @@ async def run_browser_e2e_tests(server, client):
         await tests.test_fediverse_replies_render_as_thread()
         await tests.test_responsive_design()
         await tests.test_subscribe()
+        await tests.test_image_lightbox()
         
         cprint("All browser E2E tests passed! ✓", "green", attrs=["bold"])
         
@@ -374,6 +412,7 @@ async def main():
         await tests.test_fediverse_replies_render_as_thread()
         await tests.test_responsive_design()
         await tests.test_subscribe()
+        await tests.test_image_lightbox()
         
         cprint("All browser E2E tests passed! ✓", "green", attrs=["bold"])
         

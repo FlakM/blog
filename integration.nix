@@ -15,14 +15,14 @@ let
     } ''
     mkdir -p $out
     openssl req -x509 -newkey rsa:2048 -nodes \
-      -keyout ca-key.pem -out $out/ca.pem -days 1 \
+      -keyout ca-key.pem -out $out/ca.pem -days 3650 \
       -subj '/CN=Fediverse Test CA' \
       -addext 'basicConstraints=critical,CA:TRUE'
     openssl req -newkey rsa:2048 -nodes \
       -keyout $out/key.pem -out request.pem \
       -subj '/CN=blog.local'
     openssl x509 -req -in request.pem -CA $out/ca.pem -CAkey ca-key.pem \
-      -CAcreateserial -out $out/cert.pem -days 1 \
+      -CAcreateserial -out $out/cert.pem -days 3650 \
       -extfile <(printf '%s\n' \
         'subjectAltName=DNS:blog.local,DNS:mastodon.local' \
         'basicConstraints=critical,CA:FALSE' \
