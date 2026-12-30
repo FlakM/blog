@@ -7,6 +7,12 @@ authors: ["Maciej Flak"]
 description: "How I got OpenWrt running at 895 Mbit/s on a TP-Link Archer AX50 v1, caught a Linux 6.18 boot hang and measured TCP latency with eBPF."
 images: ["/images/ax50/preview.png"]
 tags: ["openwrt", "networking", "linux", "nixos", "llm", "reverse-engineering"]
+discussion_links:
+  - source: reddit
+    label: r/homelab
+    url: https://www.reddit.com/r/homelab/comments/1yxcghn/getting_my_home_network_ready_for_worse_security/
+  - source: linkedin
+    url: https://www.linkedin.com/posts/maciej-flak-92a7ab11b_an-ai-agent-told-me-to-buy-a-new-router-share-7544030332715675648-nmxK/
 ---
 
 I'm standing in my garage, pressing the reset button on a router. An AI agent just killed it, and with it the internet I'd need to ask the agent what went wrong.
