@@ -1,18 +1,17 @@
 use crate::{
     error::Error,
     hugo_posts::{BlogRepository, HugoBlogPost},
+    remote::{self, Emojis, Reference, RemoteNote, Tag},
 };
 use activitypub_federation::{
-    activity_sending::SendActivityTask,
+    activity_queue::queue_activity,
     axum::{
         inbox::{receive_activity, ActivityData},
         json::FederationJson,
     },
     config::{Data, FederationConfig, FederationMiddleware},
-    fetch::{
-        object_id::ObjectId,
-        webfinger::{build_webfinger_response, extract_webfinger_name, Webfinger},
-    },
+    error::Error as FederationError,
+    fetch::object_id::ObjectId,
     http_signatures::generate_actor_keypair,
     protocol::{
         context::WithContext, helpers::deserialize_one_or_many, public_key::PublicKey,
@@ -23,17 +22,21 @@ use activitypub_federation::{
 use axum::{
     body::{to_bytes, Body},
     extract::{FromRequest, Path, Query, Request},
-    http::StatusCode,
-    response::{IntoResponse, Response},
+    http::{
+        header::{ACCEPT, CONTENT_TYPE, VARY},
+        HeaderMap, StatusCode,
+    },
+    response::{IntoResponse, Redirect, Response},
     routing::{get, post},
     Json, Router,
 };
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use sqlx::{FromRow, PgPool, Postgres, Transaction};
-use std::{collections::HashSet, fmt::Debug, fs, time::Duration};
+use sqlx::{types::Json as SqlJson, FromRow, PgPool, Postgres, Transaction};
+use std::{collections::BTreeMap, fs, time::Duration};
 use url::Url;
 use uuid::Uuid;
 
@@ -161,6 +164,7 @@ struct ActorRow {
     private_key: Option<String>,
     last_refreshed_at: DateTime<Utc>,
     local: bool,
+    emojis: SqlJson<Emojis>,
 }
 
 #[derive(Clone, Debug)]
@@ -176,6 +180,7 @@ pub struct FediverseActor {
     private_key: Option<String>,
     last_refreshed_at: DateTime<Utc>,
     local: bool,
+    emojis: Emojis,
 }
 
 impl TryFrom<ActorRow> for FediverseActor {
@@ -194,6 +199,7 @@ impl TryFrom<ActorRow> for FediverseActor {
             private_key: row.private_key,
             last_refreshed_at: row.last_refreshed_at,
             local: row.local,
+            emojis: row.emojis.0,
         })
     }
 }
@@ -208,13 +214,19 @@ impl FediverseRepository {
         }
     }
 
+    fn blog(&self) -> BlogRepository {
+        BlogRepository {
+            db: self.pool.clone(),
+        }
+    }
+
     fn actor_url(&self) -> Result<Url, Error> {
         Url::parse(&format!("https://{}/{}", self.domain, self.username)).map_err(Into::into)
     }
 
     async fn actor_by_id(&self, ap_id: &Url) -> Result<Option<FediverseActor>, Error> {
         sqlx::query_as::<_, ActorRow>(
-            "SELECT ap_id, username, display_name, profile_url, avatar_url, inbox, shared_inbox, public_key, private_key, last_refreshed_at, local FROM fediverse_actors WHERE ap_id = $1",
+            "SELECT ap_id, username, display_name, profile_url, avatar_url, inbox, shared_inbox, public_key, private_key, last_refreshed_at, local, emojis FROM fediverse_actors WHERE ap_id = $1",
         )
         .bind(ap_id.as_str())
         .fetch_optional(&self.pool)
@@ -231,7 +243,7 @@ impl FediverseRepository {
 
     async fn save_actor(&self, actor: &FediverseActor) -> Result<(), Error> {
         sqlx::query(
-            "INSERT INTO fediverse_actors (ap_id, username, display_name, profile_url, avatar_url, inbox, shared_inbox, public_key, private_key, last_refreshed_at, local) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (ap_id) DO UPDATE SET username = EXCLUDED.username, display_name = EXCLUDED.display_name, profile_url = EXCLUDED.profile_url, avatar_url = EXCLUDED.avatar_url, inbox = EXCLUDED.inbox, shared_inbox = EXCLUDED.shared_inbox, public_key = EXCLUDED.public_key, last_refreshed_at = EXCLUDED.last_refreshed_at WHERE NOT fediverse_actors.local",
+            "INSERT INTO fediverse_actors (ap_id, username, display_name, profile_url, avatar_url, inbox, shared_inbox, public_key, private_key, last_refreshed_at, local, emojis) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) ON CONFLICT (ap_id) DO UPDATE SET username = EXCLUDED.username, display_name = EXCLUDED.display_name, profile_url = EXCLUDED.profile_url, avatar_url = EXCLUDED.avatar_url, inbox = EXCLUDED.inbox, shared_inbox = EXCLUDED.shared_inbox, public_key = EXCLUDED.public_key, last_refreshed_at = EXCLUDED.last_refreshed_at, emojis = EXCLUDED.emojis WHERE NOT fediverse_actors.local",
         )
         .bind(actor.ap_id.inner().as_str())
         .bind(&actor.username)
@@ -244,6 +256,7 @@ impl FediverseRepository {
         .bind(&actor.private_key)
         .bind(actor.last_refreshed_at)
         .bind(actor.local)
+        .bind(SqlJson(&actor.emojis))
         .execute(&self.pool)
         .await?;
         Ok(())
@@ -283,6 +296,7 @@ impl FediverseRepository {
             private_key: Some(keypair.private_key),
             last_refreshed_at: Utc::now(),
             local: true,
+            emojis: Emojis::new(),
         };
         self.save_actor(&actor).await?;
         Ok(actor)
@@ -320,13 +334,15 @@ impl FediverseRepository {
         &self,
         local: &FediverseActor,
         follower: &FediverseActor,
+        follow_id: &Url,
     ) -> Result<(), Error> {
         self.save_actor(follower).await?;
         sqlx::query(
-            "INSERT INTO fediverse_followers (local_actor_id, follower_actor_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+            "INSERT INTO fediverse_followers (local_actor_id, follower_actor_id, follow_activity_id) VALUES ($1, $2, $3) ON CONFLICT (local_actor_id, follower_actor_id) DO UPDATE SET follow_activity_id = EXCLUDED.follow_activity_id",
         )
         .bind(local.ap_id.inner().as_str())
         .bind(follower.ap_id.inner().as_str())
+        .bind(follow_id.as_str())
         .execute(&self.pool)
         .await?;
         Ok(())
@@ -343,9 +359,38 @@ impl FediverseRepository {
         Ok(())
     }
 
+    /// Forget an account its server reports as deleted
+    async fn remove_actor(&self, actor: &Url) -> Result<(), Error> {
+        let mut transaction = self.pool.begin().await?;
+        for query in [
+            "DELETE FROM fediverse_followers WHERE follower_actor_id = $1",
+            "DELETE FROM fediverse_reactions WHERE actor_id = $1",
+            "UPDATE fediverse_replies SET deleted_at = COALESCE(deleted_at, NOW()), content = '', summary = NULL, emojis = '{}', attachments = '[]' WHERE actor_id = $1",
+            "UPDATE fediverse_actors SET display_name = NULL, avatar_url = NULL, emojis = '{}' WHERE ap_id = $1 AND NOT local",
+        ] {
+            sqlx::query(query)
+                .bind(actor.as_str())
+                .execute(&mut *transaction)
+                .await?;
+        }
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    /// Make the next activity from this actor fetch its key again, at most every five minutes
+    async fn expire_actor_key(&self, actor: &Url) -> Result<(), Error> {
+        sqlx::query(
+            "UPDATE fediverse_actors SET last_refreshed_at = TO_TIMESTAMP(0) WHERE ap_id = $1 AND NOT local AND last_refreshed_at < NOW() - INTERVAL '5 minutes'",
+        )
+        .bind(actor.as_str())
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
     async fn followers(&self, actor: &FediverseActor) -> Result<Vec<FediverseActor>, Error> {
         sqlx::query_as::<_, ActorRow>(
-            "SELECT a.ap_id, a.username, a.display_name, a.profile_url, a.avatar_url, a.inbox, a.shared_inbox, a.public_key, a.private_key, a.last_refreshed_at, a.local FROM fediverse_actors a JOIN fediverse_followers f ON f.follower_actor_id = a.ap_id WHERE f.local_actor_id = $1 ORDER BY f.followed_at",
+            "SELECT a.ap_id, a.username, a.display_name, a.profile_url, a.avatar_url, a.inbox, a.shared_inbox, a.public_key, a.private_key, a.last_refreshed_at, a.local, a.emojis FROM fediverse_actors a JOIN fediverse_followers f ON f.follower_actor_id = a.ap_id WHERE f.local_actor_id = $1 ORDER BY f.followed_at",
         )
         .bind(actor.ap_id.inner().as_str())
         .fetch_all(&self.pool)
@@ -430,10 +475,9 @@ impl FediverseRepository {
         object_id: &Url,
         kind: &str,
     ) -> Result<(), Error> {
-        let slug = self
-            .published_post_slug(object_id)
-            .await?
-            .ok_or_else(|| anyhow::anyhow!("reaction does not target a published local post"))?;
+        let Some(slug) = self.published_post_slug(object_id).await? else {
+            return Ok(());
+        };
         let mut transaction = self.pool.begin().await?;
         if !Self::record_received(&mut transaction, activity_id, actor_id, kind).await? {
             return Ok(());
@@ -459,6 +503,7 @@ impl FediverseRepository {
         reaction_id: &Url,
         kind: Option<&str>,
     ) -> Result<(), Error> {
+        verify_domains_match(reaction_id, actor_id)?;
         let mut transaction = self.pool.begin().await?;
         if !Self::record_received(&mut transaction, undo_id, actor_id, "Undo").await? {
             return Ok(());
@@ -478,6 +523,15 @@ impl FediverseRepository {
         .bind(kind)
         .execute(&mut *transaction)
         .await?;
+        if kind.is_none() {
+            sqlx::query(
+                "DELETE FROM fediverse_followers WHERE follow_activity_id = $1 AND follower_actor_id = $2",
+            )
+            .bind(reaction_id.as_str())
+            .bind(actor_id.as_str())
+            .execute(&mut *transaction)
+            .await?;
+        }
         transaction.commit().await?;
         Ok(())
     }
@@ -488,25 +542,28 @@ impl FediverseRepository {
         actor_id: &Url,
         note: &RemoteNote,
     ) -> Result<(), Error> {
-        let slug = self
-            .reply_post_slug(&note.in_reply_to)
-            .await?
-            .ok_or_else(|| anyhow::anyhow!("reply does not target a published local post"))?;
+        let Some(slug) = self.reply_post_slug(note.in_reply_to.id()).await? else {
+            return Ok(());
+        };
         let mut transaction = self.pool.begin().await?;
         if !Self::record_received(&mut transaction, activity_id, actor_id, "Create").await? {
             return Ok(());
         }
         sqlx::query(
-            "INSERT INTO fediverse_replies (object_id, create_activity_id, post_slug, actor_id, url, content, published_at, in_reply_to) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (object_id) DO NOTHING",
+            "INSERT INTO fediverse_replies (object_id, create_activity_id, post_slug, actor_id, url, content, published_at, in_reply_to, summary, language, emojis, attachments) SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12 WHERE NOT EXISTS (SELECT 1 FROM fediverse_undone_activities WHERE activity_id = $1 AND actor_id = $4) ON CONFLICT (object_id) DO NOTHING",
         )
         .bind(note.id.as_str())
         .bind(activity_id.as_str())
         .bind(slug)
         .bind(actor_id.as_str())
-        .bind(note.url.as_ref().unwrap_or(&note.id).as_str())
-        .bind(&note.content)
+        .bind(note.web_url().as_str())
+        .bind(note.content())
         .bind(note.published.unwrap_or_else(Utc::now))
-        .bind(note.in_reply_to.as_str())
+        .bind(note.in_reply_to.id().as_str())
+        .bind(note.summary())
+        .bind(note.language())
+        .bind(SqlJson(note.emojis()))
+        .bind(SqlJson(&note.attachment))
         .execute(&mut *transaction)
         .await?;
         transaction.commit().await?;
@@ -533,13 +590,17 @@ impl FediverseRepository {
             return Ok(());
         }
         sqlx::query(
-            "UPDATE fediverse_replies SET url = $3, content = $4, updated_at = $5 WHERE object_id = $1 AND actor_id = $2 AND deleted_at IS NULL AND (updated_at IS NULL OR updated_at < $5)",
+            "UPDATE fediverse_replies SET url = $3, content = $4, updated_at = $5, summary = $6, language = $7, emojis = $8, attachments = $9 WHERE object_id = $1 AND actor_id = $2 AND deleted_at IS NULL AND (updated_at IS NULL OR updated_at < $5)",
         )
         .bind(note.id.as_str())
         .bind(actor_id.as_str())
-        .bind(note.url.as_ref().unwrap_or(&note.id).as_str())
-        .bind(&note.content)
+        .bind(note.web_url().as_str())
+        .bind(note.content())
         .bind(note.updated.unwrap_or_else(Utc::now))
+        .bind(note.summary())
+        .bind(note.language())
+        .bind(SqlJson(note.emojis()))
+        .bind(SqlJson(&note.attachment))
         .execute(&mut *transaction)
         .await?;
         transaction.commit().await?;
@@ -553,12 +614,21 @@ impl FediverseRepository {
         object_id: &Url,
         activity_type: &str,
     ) -> Result<(), Error> {
+        verify_domains_match(object_id, actor_id)?;
         let mut transaction = self.pool.begin().await?;
         if !Self::record_received(&mut transaction, activity_id, actor_id, activity_type).await? {
             return Ok(());
         }
+        // The reply itself may still arrive after this
         sqlx::query(
-            "UPDATE fediverse_replies SET deleted_at = NOW() WHERE object_id = $1 AND actor_id = $2 AND deleted_at IS NULL",
+            "INSERT INTO fediverse_undone_activities (activity_id, actor_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+        )
+        .bind(object_id.as_str())
+        .bind(actor_id.as_str())
+        .execute(&mut *transaction)
+        .await?;
+        sqlx::query(
+            "UPDATE fediverse_replies SET deleted_at = NOW(), content = '', summary = NULL, emojis = '{}', attachments = '[]' WHERE object_id = $1 AND actor_id = $2 AND deleted_at IS NULL",
         )
         .bind(object_id.as_str())
         .bind(actor_id.as_str())
@@ -579,6 +649,41 @@ impl FediverseRepository {
         transaction.commit().await?;
         Ok(())
     }
+
+    /// Hosts whose pages may name this actor as their author
+    async fn attribution_domains(&self) -> Result<Vec<String>, Error> {
+        let latest: Option<String> =
+            sqlx::query_scalar("SELECT url FROM blog_posts ORDER BY date DESC LIMIT 1")
+                .fetch_optional(&self.pool)
+                .await?;
+        let mut domains = vec![self.blog_domain.clone()];
+        if let Some(host) = latest
+            .and_then(|url| Url::parse(&url).ok())
+            .and_then(|url| url.host_str().map(str::to_string))
+            .filter(|host| *host != self.blog_domain)
+        {
+            domains.push(host);
+        }
+        Ok(domains)
+    }
+
+    async fn announced_profile(&self, actor: &Url) -> Result<Option<String>, Error> {
+        Ok(
+            sqlx::query_scalar("SELECT announced_profile FROM fediverse_actors WHERE ap_id = $1")
+                .bind(actor.as_str())
+                .fetch_one(&self.pool)
+                .await?,
+        )
+    }
+
+    async fn record_announced_profile(&self, actor: &Url, digest: &str) -> Result<(), Error> {
+        sqlx::query("UPDATE fediverse_actors SET announced_profile = $2 WHERE ap_id = $1")
+            .bind(actor.as_str())
+            .bind(digest)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -590,24 +695,52 @@ pub struct Person {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     name: Option<String>,
     id: ObjectId<FediverseActor>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "remote::web_url",
+        skip_serializing_if = "Option::is_none"
+    )]
     url: Option<Url>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "remote::first",
+        skip_serializing_if = "Option::is_none"
+    )]
     icon: Option<Image>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "remote::first",
+        skip_serializing_if = "Option::is_none"
+    )]
     image: Option<Image>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     discoverable: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     indexable: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    manually_approves_followers: Option<bool>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    attribution_domains: Vec<String>,
     inbox: Url,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    outbox: Option<Url>,
+    #[serde(
+        default,
+        deserialize_with = "remote::first",
+        skip_serializing_if = "Option::is_none"
+    )]
     endpoints: Option<Endpoints>,
     public_key: PublicKey,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     followers: Option<Url>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     summary: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "remote::many",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    tag: Vec<Tag>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -615,7 +748,8 @@ pub struct Person {
 struct Image {
     #[serde(rename = "type")]
     kind: String,
-    media_type: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    media_type: Option<String>,
     url: Url,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     name: Option<String>,
@@ -624,7 +758,8 @@ struct Image {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Endpoints {
-    shared_inbox: Url,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    shared_inbox: Option<Url>,
 }
 
 #[async_trait::async_trait]
@@ -667,7 +802,7 @@ impl Object for FediverseActor {
                 .then(|| {
                     Ok::<_, url::ParseError>(Image {
                         kind: "Image".to_string(),
-                        media_type: "image/jpeg".to_string(),
+                        media_type: Some("image/jpeg".to_string()),
                         url: Url::parse(&format!(
                             "https://{}/images/avatar.jpg",
                             data.blog_domain
@@ -681,7 +816,7 @@ impl Object for FediverseActor {
                 .then(|| {
                     Ok::<_, url::ParseError>(Image {
                         kind: "Image".to_string(),
-                        media_type: "image/png".to_string(),
+                        media_type: Some("image/png".to_string()),
                         url: Url::parse(&format!(
                             "https://{}/images/fediverse-header.png",
                             data.blog_domain
@@ -692,11 +827,20 @@ impl Object for FediverseActor {
                 .transpose()?,
             discoverable: self.local.then_some(true),
             indexable: self.local.then_some(true),
+            manually_approves_followers: self.local.then_some(false),
+            attribution_domains: if self.local {
+                data.attribution_domains().await?
+            } else {
+                vec![]
+            },
             inbox: self.inbox.clone(),
-            endpoints: self
-                .shared_inbox
-                .clone()
-                .map(|shared_inbox| Endpoints { shared_inbox }),
+            outbox: self
+                .local
+                .then(|| actor_subresource_url(self.ap_id.inner(), "outbox"))
+                .transpose()?,
+            endpoints: self.shared_inbox.clone().map(|shared_inbox| Endpoints {
+                shared_inbox: Some(shared_inbox),
+            }),
             public_key: self.public_key(),
             followers,
             summary: self.local.then(|| {
@@ -705,7 +849,12 @@ impl Object for FediverseActor {
                     data.blog_domain
                 )
             }),
+            tag: vec![],
         })
+    }
+
+    async fn delete(&self, data: &Data<Self::DataType>) -> Result<(), Self::Error> {
+        data.remove_actor(self.ap_id.inner()).await
     }
 
     async fn verify(
@@ -714,7 +863,10 @@ impl Object for FediverseActor {
         _data: &Data<Self::DataType>,
     ) -> Result<(), Self::Error> {
         verify_domains_match(json.id.inner(), expected_domain)?;
-        if json.kind != "Person" && json.kind != "Service" && json.kind != "Application" {
+        if !matches!(
+            json.kind.as_str(),
+            "Person" | "Service" | "Application" | "Group" | "Organization"
+        ) {
             return Err(anyhow::anyhow!("unsupported actor type {}", json.kind).into());
         }
         Ok(())
@@ -728,11 +880,12 @@ impl Object for FediverseActor {
             avatar_url: json.icon.map(|icon| icon.url),
             ap_id: json.id,
             inbox: json.inbox,
-            shared_inbox: json.endpoints.map(|endpoints| endpoints.shared_inbox),
+            shared_inbox: json.endpoints.and_then(|endpoints| endpoints.shared_inbox),
             public_key: json.public_key.public_key_pem,
             private_key: None,
             last_refreshed_at: Utc::now(),
             local: false,
+            emojis: remote::emojis(json.tag),
         };
         data.save_actor(&actor).await?;
         Ok(actor)
@@ -768,62 +921,19 @@ struct Follow {
 }
 
 #[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RemoteNote {
-    #[serde(rename = "type")]
-    kind: String,
-    id: Url,
-    attributed_to: ObjectId<FediverseActor>,
-    in_reply_to: Url,
-    #[serde(default, deserialize_with = "deserialize_one_or_many")]
-    to: Vec<Url>,
-    #[serde(default, deserialize_with = "deserialize_one_or_many")]
-    cc: Vec<Url>,
-    content: String,
-    #[serde(default)]
-    url: Option<Url>,
-    #[serde(default)]
-    published: Option<DateTime<Utc>>,
-    #[serde(default)]
-    updated: Option<DateTime<Utc>>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-struct DeletedObject {
-    id: Url,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(untagged)]
-enum DeleteTarget {
-    Object(DeletedObject),
-    Id(Url),
-}
-
-impl DeleteTarget {
-    fn id(&self) -> &Url {
-        match self {
-            Self::Object(object) => &object.id,
-            Self::Id(id) => id,
-        }
-    }
-}
-
-#[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "type")]
 enum UndoObject {
     Follow {
         actor: ObjectId<FediverseActor>,
         object: ObjectId<FediverseActor>,
     },
+    #[serde(alias = "EmojiReact")]
     Like {
         actor: ObjectId<FediverseActor>,
-        object: Url,
         id: Url,
     },
     Announce {
         actor: ObjectId<FediverseActor>,
-        object: Url,
         id: Url,
     },
 }
@@ -833,6 +943,13 @@ enum UndoObject {
 enum UndoTarget {
     Object(UndoObject),
     Id(Url),
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(untagged)]
+enum UpdatedObject {
+    Reply(Box<RemoteNote>),
+    Other(Reference),
 }
 
 #[derive(Debug, Deserialize)]
@@ -848,14 +965,15 @@ enum KnownActivity {
         object: UndoTarget,
         id: Url,
     },
+    #[serde(alias = "EmojiReact")]
     Like {
         actor: ObjectId<FediverseActor>,
-        object: Url,
+        object: Reference,
         id: Url,
     },
     Announce {
         actor: ObjectId<FediverseActor>,
-        object: Url,
+        object: Reference,
         id: Url,
     },
     Create {
@@ -865,12 +983,12 @@ enum KnownActivity {
     },
     Update {
         actor: ObjectId<FediverseActor>,
-        object: Box<RemoteNote>,
+        object: UpdatedObject,
         id: Url,
     },
     Delete {
         actor: ObjectId<FediverseActor>,
-        object: DeleteTarget,
+        object: Reference,
         id: Url,
     },
 }
@@ -956,34 +1074,34 @@ impl Activity for AcceptedActivity {
                     }
                 }
                 UndoTarget::Object(UndoObject::Like {
-                    actor: liked_by,
-                    object,
-                    ..
+                    actor: reacted_by, ..
                 })
                 | UndoTarget::Object(UndoObject::Announce {
-                    actor: liked_by,
-                    object,
-                    ..
+                    actor: reacted_by, ..
                 }) => {
-                    if actor.inner() != liked_by.inner()
-                        || data.published_post_slug(object).await?.is_none()
-                    {
-                        return Err(anyhow::anyhow!("invalid Undo reaction target").into());
+                    if actor.inner() != reacted_by.inner() {
+                        return Err(anyhow::anyhow!("cannot undo another actor's reaction").into());
                     }
                 }
                 UndoTarget::Id(_) => {}
             },
-            Self::Known(KnownActivity::Like { object, .. })
-            | Self::Known(KnownActivity::Announce { object, .. }) => {
-                if data.published_post_slug(object).await?.is_none() {
-                    return Err(anyhow::anyhow!("invalid reaction target").into());
-                }
-            }
+            Self::Known(KnownActivity::Like { .. } | KnownActivity::Announce { .. }) => {}
             Self::Known(KnownActivity::Create { actor, object, .. }) => {
-                verify_remote_note(actor.inner(), object, data, false).await?;
+                verify_remote_note(actor.inner(), object)?;
             }
-            Self::Known(KnownActivity::Update { actor, object, .. }) => {
-                verify_remote_note(actor.inner(), object, data, true).await?;
+            Self::Known(KnownActivity::Update {
+                object: UpdatedObject::Other(_),
+                ..
+            }) => {}
+            Self::Known(KnownActivity::Update {
+                actor,
+                object: UpdatedObject::Reply(object),
+                ..
+            }) => {
+                verify_remote_note(actor.inner(), object)?;
+                if object.updated.is_none() {
+                    return Err(anyhow::anyhow!("reply Update has no updated timestamp").into());
+                }
                 if data
                     .reply_owner(&object.id)
                     .await?
@@ -1017,7 +1135,8 @@ impl Activity for AcceptedActivity {
                     kind: "Follow".to_string(),
                     id,
                 };
-                data.add_follower(&local_actor, &follower).await?;
+                data.add_follower(&local_actor, &follower, &follow.id)
+                    .await?;
                 send_accept(&local_actor, follow, &follower, data).await
             }
             Self::Known(KnownActivity::Undo { actor, object, id }) => match object {
@@ -1043,27 +1162,46 @@ impl Activity for AcceptedActivity {
                 }
             },
             Self::Known(KnownActivity::Like { actor, object, id }) => {
-                data.record_reaction(&id, actor.inner(), &object, "Like")
+                data.record_reaction(&id, actor.inner(), object.id(), "Like")
                     .await
             }
             Self::Known(KnownActivity::Announce { actor, object, id }) => {
-                data.record_reaction(&id, actor.inner(), &object, "Announce")
+                data.record_reaction(&id, actor.inner(), object.id(), "Announce")
                     .await
             }
             Self::Known(KnownActivity::Create { actor, object, id }) => {
-                if note_is_public(&object) {
+                if is_publishable(&object) {
                     data.record_reply(&id, actor.inner(), &object).await
                 } else {
                     data.record_unsupported(&id, actor.inner(), "Create").await
                 }
             }
-            Self::Known(KnownActivity::Update { actor, object, id }) => {
-                if note_is_public(&object) {
+            Self::Known(KnownActivity::Update {
+                actor,
+                object: UpdatedObject::Other(object),
+                ..
+            }) => {
+                if object.id() == actor.inner() {
+                    actor.dereference_forced(data).await?;
+                }
+                Ok(())
+            }
+            Self::Known(KnownActivity::Update {
+                actor,
+                object: UpdatedObject::Reply(object),
+                id,
+            }) => {
+                if is_publishable(&object) {
                     data.update_reply(&id, actor.inner(), &object).await
                 } else {
                     data.delete_reply(&id, actor.inner(), &object.id, "Update")
                         .await
                 }
+            }
+            Self::Known(KnownActivity::Delete { actor, object, .. })
+                if object.id() == actor.inner() =>
+            {
+                data.remove_actor(actor.inner()).await
             }
             Self::Known(KnownActivity::Delete { actor, object, id }) => {
                 data.delete_reply(&id, actor.inner(), object.id(), "Delete")
@@ -1077,34 +1215,18 @@ impl Activity for AcceptedActivity {
     }
 }
 
-async fn verify_remote_note(
-    actor: &Url,
-    note: &RemoteNote,
-    data: &Data<FediverseRepository>,
-    require_updated: bool,
-) -> Result<(), Error> {
-    if note.kind != "Note" {
-        return Err(anyhow::anyhow!("unsupported reply object type {}", note.kind).into());
-    }
-    if actor != note.attributed_to.inner() {
+fn verify_remote_note(actor: &Url, note: &RemoteNote) -> Result<(), Error> {
+    if actor != &note.attributed_to {
         return Err(anyhow::anyhow!("activity actor does not own reply").into());
     }
     verify_domains_match(&note.id, actor)?;
-    if data.reply_post_slug(&note.in_reply_to).await?.is_none() {
-        return Err(anyhow::anyhow!("reply does not target a published local post").into());
-    }
-    if require_updated && note.updated.is_none() {
-        return Err(anyhow::anyhow!("reply Update has no updated timestamp").into());
-    }
     Ok(())
 }
 
-fn note_is_public(note: &RemoteNote) -> bool {
-    const PUBLIC: &str = "https://www.w3.org/ns/activitystreams#Public";
-    note.to
-        .iter()
-        .chain(&note.cc)
-        .any(|url| url.as_str() == PUBLIC)
+fn is_publishable(note: &RemoteNote) -> bool {
+    matches!(note.kind.as_str(), "Note" | "Article" | "Page" | "Question")
+        && note.is_public()
+        && !(note.content().is_empty() && note.attachment.is_empty())
 }
 
 #[derive(Debug, Serialize)]
@@ -1165,25 +1287,44 @@ impl Activity for Accept {
     }
 }
 
+fn with_context<T>(inner: T) -> WithContext<T> {
+    WithContext::new(
+        inner,
+        json!([
+            "https://www.w3.org/ns/activitystreams",
+            "https://w3id.org/security/v1",
+            {
+                "Hashtag": "as:Hashtag",
+                "manuallyApprovesFollowers": "as:manuallyApprovesFollowers",
+                "toot": "http://joinmastodon.org/ns#",
+                "discoverable": "toot:discoverable",
+                "indexable": "toot:indexable",
+                "attributionDomains": { "@id": "toot:attributionDomains", "@container": "@set" }
+            }
+        ]),
+    )
+}
+
 async fn send_accept(
     local_actor: &FediverseActor,
     follow: Follow,
     follower: &FediverseActor,
     data: &Data<FediverseRepository>,
 ) -> Result<(), Error> {
-    let accept = WithContext::new_default(Accept {
+    let accept = with_context(Accept {
         actor: local_actor.ap_id.clone(),
         object: follow,
         kind: "Accept",
         id: activity_url(data.domain())?,
     });
-    send_activity(
+    queue_activity(
         &accept,
         local_actor,
         vec![follower.shared_inbox_or_inbox()],
         data,
     )
-    .await
+    .await?;
+    Ok(())
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -1195,7 +1336,11 @@ struct Note {
     attributed_to: ObjectId<FediverseActor>,
     #[serde(deserialize_with = "deserialize_one_or_many")]
     to: Vec<Url>,
+    #[serde(deserialize_with = "deserialize_one_or_many")]
+    cc: Vec<Url>,
     content: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    content_map: Option<BTreeMap<String, String>>,
     url: Url,
     published: DateTime<Utc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1225,6 +1370,8 @@ struct Hashtag {
 struct PostActivity {
     actor: ObjectId<FediverseActor>,
     to: Vec<Url>,
+    cc: Vec<Url>,
+    published: DateTime<Utc>,
     object: Note,
     #[serde(rename = "type")]
     kind: &'static str,
@@ -1253,17 +1400,23 @@ impl Activity for PostActivity {
 fn note_for_post(actor: &FediverseActor, post: &HugoBlogPost) -> Result<Note, Error> {
     let id = actor_post_url(actor.ap_id.inner(), &post.slug)?;
     let image = image_for_post(post)?;
+    let content = format!(
+        "<p><strong>{}</strong></p><p>{}</p><p><a href=\"{}\">Read more</a></p>",
+        escape_html(&post.title),
+        escape_html(&post.description),
+        escape_html(post.url.as_str())
+    );
     Ok(Note {
         kind: "Note",
         id: id.clone(),
         attributed_to: actor.ap_id.clone(),
         to: vec![Url::parse("https://www.w3.org/ns/activitystreams#Public")?],
-        content: format!(
-            "<p><strong>{}</strong></p><p>{}</p><p><a href=\"{}\">Read more</a></p>",
-            escape_html(&post.title),
-            escape_html(&post.description),
-            escape_html(post.url.as_str())
-        ),
+        cc: vec![actor_subresource_url(actor.ap_id.inner(), "followers")?],
+        content_map: post
+            .language
+            .clone()
+            .map(|language| BTreeMap::from([(language, content.clone())])),
+        content,
         url: id.clone(),
         published: post.date,
         updated: None,
@@ -1274,10 +1427,11 @@ fn note_for_post(actor: &FediverseActor, post: &HugoBlogPost) -> Result<Note, Er
             .clone()
             .unwrap_or_default()
             .into_iter()
-            .map(|tag| {
+            .filter_map(|tag| Some((hashtag(&tag)?, tag)))
+            .map(|(name, tag)| {
                 Ok(Hashtag {
                     kind: "Hashtag",
-                    name: format!("#{tag}"),
+                    name,
                     href: tag_url(&post.url, &tag)?,
                 })
             })
@@ -1287,6 +1441,50 @@ fn note_for_post(actor: &FediverseActor, post: &HugoBlogPost) -> Result<Note, Er
             id: actor_subresource_url(&id, "replies")?,
         },
     })
+}
+
+/// The first publication of a post. Its id is stable, so a repeated delivery is recognised.
+fn create_activity(actor: &FediverseActor, post: &HugoBlogPost) -> Result<PostActivity, Error> {
+    let note = note_for_post(actor, post)?;
+    Ok(PostActivity {
+        actor: actor.ap_id.clone(),
+        to: note.to.clone(),
+        cc: note.cc.clone(),
+        published: note.published,
+        id: actor_subresource_url(&note.id, "activity")?,
+        object: note,
+        kind: "Create",
+    })
+}
+
+/// Hashtags end at the first hyphen or space, so `reverse-engineering` becomes `#ReverseEngineering`
+fn hashtag(tag: &str) -> Option<String> {
+    let words = tag
+        .split(|character: char| !character.is_alphanumeric() && character != '_')
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>();
+    if !words
+        .iter()
+        .any(|word| word.chars().any(char::is_alphabetic))
+    {
+        return None;
+    }
+    if let [word] = words[..] {
+        return Some(format!("#{word}"));
+    }
+    let name = words
+        .into_iter()
+        .map(|word| {
+            let mut characters = word.chars();
+            characters
+                .next()
+                .into_iter()
+                .flat_map(char::to_uppercase)
+                .chain(characters)
+                .collect::<String>()
+        })
+        .collect::<String>();
+    Some(format!("#{name}"))
 }
 
 fn image_for_post(post: &HugoBlogPost) -> Result<Image, Error> {
@@ -1313,36 +1511,10 @@ fn image_for_post(post: &HugoBlogPost) -> Result<Image, Error> {
     };
     Ok(Image {
         kind: "Image".to_string(),
-        media_type: media_type.to_string(),
+        media_type: Some(media_type.to_string()),
         url,
         name: Some(post.title.clone()),
     })
-}
-
-async fn send_activity<A>(
-    activity: &A,
-    actor: &FediverseActor,
-    inboxes: Vec<Url>,
-    data: &Data<FediverseRepository>,
-) -> Result<(), Error>
-where
-    A: Activity<DataType = FediverseRepository, Error = Error> + Serialize + Debug,
-{
-    let mut unique = HashSet::new();
-    for task in SendActivityTask::prepare(
-        activity,
-        actor,
-        inboxes
-            .into_iter()
-            .filter(|url| unique.insert(url.clone()))
-            .collect(),
-        data,
-    )
-    .await?
-    {
-        task.sign_and_send(data).await?;
-    }
-    Ok(())
 }
 
 pub async fn refresh_follower_profiles(
@@ -1361,13 +1533,26 @@ pub async fn refresh_follower_profiles(
         if inboxes.is_empty() {
             return Ok(());
         }
-        let activity = WithContext::new_default(UpdateActor {
+        let person = actor.clone().into_json(&data).await?;
+        let digest = hex::encode(Sha256::digest(serde_json::to_vec(&person)?));
+        if repository
+            .announced_profile(actor.ap_id.inner())
+            .await?
+            .as_ref()
+            == Some(&digest)
+        {
+            return Ok(());
+        }
+        let activity = with_context(UpdateActor {
             actor: actor.ap_id.clone(),
-            object: actor.clone().into_json(&data).await?,
+            object: person,
             kind: "Update",
             id: activity_url(data.domain())?,
         });
-        send_activity(&activity, &actor, inboxes, &data).await?;
+        queue_activity(&activity, &actor, inboxes, &data).await?;
+        repository
+            .record_announced_profile(actor.ap_id.inner(), &digest)
+            .await?;
         tracing::info!("Refreshed Fediverse profile metadata");
         Ok(())
     }
@@ -1417,14 +1602,16 @@ pub async fn refresh_post_media(
         for post in blog_repository.fediverse_posts_without_media().await? {
             let mut note = note_for_post(&actor, &post)?;
             note.updated = Some(Utc::now());
-            let activity = WithContext::new_default(PostActivity {
+            let activity = with_context(PostActivity {
                 actor: actor.ap_id.clone(),
                 to: note.to.clone(),
+                cc: note.cc.clone(),
+                published: note.published,
                 object: note,
                 kind: "Update",
                 id: activity_url(data.domain())?,
             });
-            send_activity(&activity, &actor, inboxes.clone(), &data).await?;
+            queue_activity(&activity, &actor, inboxes.clone(), &data).await?;
             blog_repository
                 .record_fediverse_media_refresh(&post.slug)
                 .await?;
@@ -1454,15 +1641,8 @@ pub async fn publish_new_posts(
             .map(Actor::shared_inbox_or_inbox)
             .collect::<Vec<_>>();
         for post in blog_repository.unpublished_fediverse_posts().await? {
-            let note = note_for_post(&actor, &post)?;
-            let activity = WithContext::new_default(PostActivity {
-                actor: actor.ap_id.clone(),
-                to: note.to.clone(),
-                object: note,
-                kind: "Create",
-                id: activity_url(data.domain())?,
-            });
-            send_activity(&activity, &actor, inboxes.clone(), &data).await?;
+            let activity = with_context(create_activity(&actor, &post)?);
+            queue_activity(&activity, &actor, inboxes.clone(), &data).await?;
             blog_repository
                 .record_fediverse_publication(&post.slug, &activity.inner().object.id)
                 .await?;
@@ -1540,13 +1720,21 @@ pub fn router(config: FederationConfig<FediverseRepository>) -> Router<PgPool> {
         .route("/.well-known/webfinger", get(webfinger))
         .route("/{user}", get(get_actor))
         .route("/{user}/inbox", post(post_inbox))
+        .route("/.well-known/nodeinfo", get(nodeinfo_links))
+        .route("/nodeinfo/{version}", get(nodeinfo))
         .route("/{user}/followers", get(get_followers))
+        .route("/{user}/outbox", get(get_outbox))
         .route("/{user}/posts/{slug}", get(get_post))
+        .route("/{user}/posts/{slug}/activity", get(get_post_activity))
         .route("/{user}/posts/{slug}/replies", get(get_post_replies))
         .layer(FederationMiddleware::new(config))
 }
 
-struct VerifiedActivityData(ActivityData);
+struct VerifiedActivityData {
+    activity: ActivityData,
+    /// Not authenticated yet
+    claimed_actor: Option<Url>,
+}
 
 impl<S> FromRequest<S> for VerifiedActivityData
 where
@@ -1563,9 +1751,20 @@ where
             .map_err(|_| StatusCode::PAYLOAD_TOO_LARGE.into_response())?;
         verify_digest(parts.headers.get("digest"), &bytes)
             .map_err(|_| StatusCode::BAD_REQUEST.into_response())?;
+        let claimed_actor = serde_json::from_slice::<ClaimedActor>(&bytes)
+            .ok()
+            .map(|claim| claim.actor.id().clone());
         let request = Request::from_parts(parts, Body::from(bytes));
-        ActivityData::from_request(request, state).await.map(Self)
+        Ok(Self {
+            activity: ActivityData::from_request(request, state).await?,
+            claimed_actor,
+        })
     }
+}
+
+#[derive(Deserialize)]
+struct ClaimedActor {
+    actor: Reference,
 }
 
 fn verify_digest(header: Option<&axum::http::HeaderValue>, body: &[u8]) -> Result<(), Error> {
@@ -1588,37 +1787,84 @@ fn verify_digest(header: Option<&axum::http::HeaderValue>, body: &[u8]) -> Resul
     Ok(())
 }
 
+/// Browsers follow the same links as servers. Send people to the blog and give servers JSON.
+fn negotiate<T: Serialize>(headers: &HeaderMap, page: &Url, object: T) -> Response {
+    let accept = headers
+        .get(ACCEPT)
+        .and_then(|accept| accept.to_str().ok())
+        .unwrap_or_default();
+    let mut response = if accept.contains("text/html") && !accept.contains("json") {
+        Redirect::to(page.as_str()).into_response()
+    } else {
+        FederationJson(with_context(object)).into_response()
+    };
+    response
+        .headers_mut()
+        .append(VARY, ACCEPT.as_str().parse().expect("header name"));
+    response
+}
+
 async fn get_actor(
     Path(name): Path<String>,
+    headers: HeaderMap,
     data: Data<FediverseRepository>,
-) -> Result<FederationJson<WithContext<Person>>, StatusCode> {
+) -> Result<Response, StatusCode> {
     if name != data.username {
         return Err(StatusCode::NOT_FOUND);
     }
     let actor = data.local_actor().await.map_err(internal_error)?;
     let person = actor.into_json(&data).await.map_err(internal_error)?;
-    Ok(FederationJson(WithContext::new_default(person)))
+    let page = Url::parse(&format!("https://{}/", data.blog_domain))
+        .map_err(|e| internal_error(e.into()))?;
+    Ok(negotiate(&headers, &page, person))
 }
 
 async fn post_inbox(
     Path(name): Path<String>,
     data: Data<FediverseRepository>,
-    VerifiedActivityData(activity_data): VerifiedActivityData,
+    VerifiedActivityData {
+        activity,
+        claimed_actor,
+    }: VerifiedActivityData,
 ) -> Response {
     if name != data.username {
         return StatusCode::NOT_FOUND.into_response();
     }
     match receive_activity::<WithContext<AcceptedActivity>, FediverseActor, FediverseRepository>(
-        activity_data,
-        &data,
+        activity, &data,
     )
     .await
     {
         Ok(()) => StatusCode::ACCEPTED.into_response(),
         Err(error) => {
-            tracing::warn!(?error, "Rejected Fediverse activity");
-            StatusCode::BAD_REQUEST.into_response()
+            let status = rejection_status(&error);
+            if status == StatusCode::ACCEPTED {
+                return status.into_response();
+            }
+            tracing::warn!(?error, %status, "Rejected Fediverse activity");
+            if let (StatusCode::UNAUTHORIZED, Some(actor)) = (status, claimed_actor) {
+                if let Err(error) = data.expire_actor_key(&actor).await {
+                    tracing::warn!(%error, %actor, "Failed to expire Fediverse actor key");
+                }
+            }
+            status.into_response()
         }
+    }
+}
+
+/// Senders retry after 401 and 5xx and give up after any other 4xx
+fn rejection_status(error: &Error) -> StatusCode {
+    if error.0.is::<sqlx::Error>() {
+        return StatusCode::INTERNAL_SERVER_ERROR;
+    }
+    match error.0.downcast_ref::<FederationError>() {
+        Some(FederationError::ActivitySignatureInvalid) => StatusCode::UNAUTHORIZED,
+        Some(FederationError::Reqwest(_) | FederationError::ReqwestMiddleware(_)) => {
+            StatusCode::SERVICE_UNAVAILABLE
+        }
+        // Usually the Delete of an account we never knew
+        Some(FederationError::ObjectDeleted(_)) => StatusCode::ACCEPTED,
+        _ => StatusCode::BAD_REQUEST,
     }
 }
 
@@ -1630,72 +1876,152 @@ struct WebfingerQuery {
 async fn webfinger(
     Query(query): Query<WebfingerQuery>,
     data: Data<FediverseRepository>,
-) -> Result<Json<Webfinger>, StatusCode> {
-    let name = extract_webfinger_name(&query.resource, &data).map_err(|_| StatusCode::NOT_FOUND)?;
-    if name != data.username {
+) -> Result<Response, StatusCode> {
+    let actor = data.actor_url().map_err(internal_error)?;
+    let subject = format!("acct:{}@{}", data.username, data.domain);
+    if !query.resource.eq_ignore_ascii_case(&subject) && query.resource != actor.as_str() {
         return Err(StatusCode::NOT_FOUND);
     }
-    let actor = data.local_actor().await.map_err(internal_error)?;
-    Ok(Json(build_webfinger_response(
-        query.resource,
-        actor.ap_id.into_inner(),
-    )))
+    let body = json!({
+        "subject": subject,
+        "aliases": [actor],
+        "links": [
+            { "rel": "http://webfinger.net/rel/profile-page", "type": "text/html", "href": actor },
+            { "rel": "self", "type": "application/activity+json", "href": actor }
+        ]
+    });
+    Ok(([(CONTENT_TYPE, "application/jrd+json")], Json(body)).into_response())
+}
+
+async fn nodeinfo_links(data: Data<FediverseRepository>) -> Json<Value> {
+    let links = ["2.1", "2.0"].map(|version| {
+        json!({
+            "rel": format!("http://nodeinfo.diaspora.software/ns/schema/{version}"),
+            "href": format!("https://{}/nodeinfo/{version}", data.domain)
+        })
+    });
+    Json(json!({ "links": links }))
+}
+
+async fn nodeinfo(
+    Path(version): Path<String>,
+    data: Data<FediverseRepository>,
+) -> Result<Json<Value>, StatusCode> {
+    let mut software = json!({ "name": "flakm-blog", "version": env!("CARGO_PKG_VERSION") });
+    match version.as_str() {
+        "2.0" => {}
+        "2.1" => software["repository"] = "https://github.com/FlakM/blog".into(),
+        _ => return Err(StatusCode::NOT_FOUND),
+    }
+    let posts: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM fediverse_published_posts")
+        .fetch_one(&data.pool)
+        .await
+        .map_err(|error| internal_error(error.into()))?;
+    Ok(Json(json!({
+        "version": version,
+        "software": software,
+        "protocols": ["activitypub"],
+        "services": { "inbound": [], "outbound": [] },
+        "openRegistrations": false,
+        "usage": { "users": { "total": 1 }, "localPosts": posts },
+        "metadata": {}
+    })))
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct FollowersCollection {
+struct Collection<T> {
     #[serde(rename = "type")]
     kind: &'static str,
     id: Url,
     total_items: usize,
-    ordered_items: Vec<Url>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ordered_items: Option<Vec<T>>,
 }
 
 async fn get_followers(
     Path(name): Path<String>,
     data: Data<FediverseRepository>,
-) -> Result<FederationJson<WithContext<FollowersCollection>>, StatusCode> {
+) -> Result<FederationJson<WithContext<Collection<Url>>>, StatusCode> {
     if name != data.username {
         return Err(StatusCode::NOT_FOUND);
     }
     let actor = data.local_actor().await.map_err(internal_error)?;
     let followers = data.followers(&actor).await.map_err(internal_error)?;
-    let collection = FollowersCollection {
+    // Who follows is between them and the blog, so only the count is public
+    let collection = Collection {
         kind: "OrderedCollection",
         id: actor_subresource_url(actor.ap_id.inner(), "followers").map_err(internal_error)?,
         total_items: followers.len(),
-        ordered_items: followers
-            .into_iter()
-            .map(|actor| actor.ap_id.into_inner())
-            .collect(),
+        ordered_items: None,
     };
-    Ok(FederationJson(WithContext::new_default(collection)))
+    Ok(FederationJson(with_context(collection)))
+}
+
+async fn get_outbox(
+    Path(name): Path<String>,
+    data: Data<FediverseRepository>,
+) -> Result<FederationJson<WithContext<Collection<PostActivity>>>, StatusCode> {
+    if name != data.username {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    let actor = data.local_actor().await.map_err(internal_error)?;
+    let activities = data
+        .blog()
+        .published_fediverse_posts()
+        .await
+        .map_err(|error| internal_error(error.into()))?
+        .iter()
+        .map(|post| create_activity(&actor, post))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(internal_error)?;
+    Ok(FederationJson(with_context(Collection {
+        kind: "OrderedCollection",
+        id: actor_subresource_url(actor.ap_id.inner(), "outbox").map_err(internal_error)?,
+        total_items: activities.len(),
+        ordered_items: Some(activities),
+    })))
+}
+
+async fn post_by_slug(data: &FediverseRepository, slug: &str) -> Result<HugoBlogPost, StatusCode> {
+    data.blog()
+        .by_slug(slug)
+        .await
+        .map_err(|error| internal_error(error.into()))?
+        .ok_or(StatusCode::NOT_FOUND)
 }
 
 async fn get_post(
     Path((name, slug)): Path<(String, String)>,
+    headers: HeaderMap,
     data: Data<FediverseRepository>,
-) -> Result<FederationJson<WithContext<Note>>, StatusCode> {
+) -> Result<Response, StatusCode> {
     if name != data.username {
         return Err(StatusCode::NOT_FOUND);
     }
-    let post = BlogRepository {
-        db: data.pool.clone(),
-    }
-    .by_slug(&slug)
-    .await
-    .map_err(|error| internal_error(error.into()))?
-    .ok_or(StatusCode::NOT_FOUND)?;
+    let post = post_by_slug(&data, &slug).await?;
     let actor = data.local_actor().await.map_err(internal_error)?;
     let note = note_for_post(&actor, &post).map_err(internal_error)?;
-    Ok(FederationJson(WithContext::new_default(note)))
+    Ok(negotiate(&headers, &post.url, note))
+}
+
+async fn get_post_activity(
+    Path((name, slug)): Path<(String, String)>,
+    data: Data<FediverseRepository>,
+) -> Result<FederationJson<WithContext<PostActivity>>, StatusCode> {
+    if name != data.username {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    let post = post_by_slug(&data, &slug).await?;
+    let actor = data.local_actor().await.map_err(internal_error)?;
+    let activity = create_activity(&actor, &post).map_err(internal_error)?;
+    Ok(FederationJson(with_context(activity)))
 }
 
 async fn get_post_replies(
     Path((name, slug)): Path<(String, String)>,
     data: Data<FediverseRepository>,
-) -> Result<FederationJson<WithContext<FollowersCollection>>, StatusCode> {
+) -> Result<FederationJson<WithContext<Collection<Url>>>, StatusCode> {
     if name != data.username {
         return Err(StatusCode::NOT_FOUND);
     }
@@ -1713,14 +2039,12 @@ async fn get_post_replies(
         .direct_reply_ids(&slug, &root)
         .await
         .map_err(internal_error)?;
-    Ok(FederationJson(WithContext::new_default(
-        FollowersCollection {
-            kind: "OrderedCollection",
-            id: actor_subresource_url(&root, "replies").map_err(internal_error)?,
-            total_items: replies.len(),
-            ordered_items: replies,
-        },
-    )))
+    Ok(FederationJson(with_context(Collection {
+        kind: "OrderedCollection",
+        id: actor_subresource_url(&root, "replies").map_err(internal_error)?,
+        total_items: replies.len(),
+        ordered_items: Some(replies),
+    })))
 }
 
 fn internal_error(error: Error) -> StatusCode {
@@ -1795,6 +2119,7 @@ mod tests {
             private_key: Some("private key".to_string()),
             last_refreshed_at: Utc::now(),
             local: true,
+            emojis: Emojis::new(),
         }
     }
 
@@ -1809,6 +2134,7 @@ mod tests {
             featured_image: None,
             tags: Some(vec!["rust lang".to_string()]),
             url: Url::parse("https://flakm.com/posts/rust-fedi/").unwrap(),
+            language: Some("en".to_string()),
         }
     }
 
@@ -1896,7 +2222,7 @@ mod tests {
     #[test]
     fn unknown_interactions_can_be_authenticated_and_ignored() {
         let activity: AcceptedActivity = serde_json::from_value(serde_json::json!({
-            "type": "EmojiReact",
+            "type": "Move",
             "id": "https://social.example/activities/1",
             "actor": "https://social.example/users/alice",
             "object": "https://fedi.flakm.com/blog/posts/example"
@@ -1907,12 +2233,19 @@ mod tests {
     }
 
     #[test]
-    fn malformed_known_interactions_can_be_authenticated_and_ignored() {
-        let activity: AcceptedActivity = serde_json::from_value(serde_json::json!({
-            "type": "Update",
+    fn mentions_that_are_not_replies_can_be_authenticated_and_ignored() {
+        let activity: AcceptedActivity = serde_json::from_value(json!({
+            "type": "Create",
             "id": "https://social.example/activities/1",
             "actor": "https://social.example/users/alice",
-            "object": "https://social.example/users/alice"
+            "object": {
+                "type": "Note",
+                "id": "https://social.example/users/alice/statuses/1",
+                "attributedTo": "https://social.example/users/alice",
+                "inReplyTo": null,
+                "to": "https://www.w3.org/ns/activitystreams#Public",
+                "content": "<p>Hello @blog</p>"
+            }
         }))
         .unwrap();
 
@@ -1920,22 +2253,183 @@ mod tests {
     }
 
     #[test]
-    fn only_public_replies_are_publishable() {
-        let note = |audience: &str| {
-            serde_json::from_value::<RemoteNote>(serde_json::json!({
-                "type": "Note",
-                "id": "https://social.example/users/alice/statuses/1",
-                "attributedTo": "https://social.example/users/alice",
-                "inReplyTo": "https://fedi.flakm.com/blog/posts/example",
-                "to": audience,
-                "content": "A reply"
+    fn emoji_reactions_count_as_likes() {
+        let activity: AcceptedActivity = serde_json::from_value(json!({
+            "type": "EmojiReact",
+            "content": ":blobcat:",
+            "id": "https://social.example/activities/1",
+            "actor": "https://social.example/users/alice",
+            "object": { "type": "Note", "id": "https://fedi.flakm.com/blog/posts/example" }
+        }))
+        .unwrap();
+
+        assert!(matches!(
+            activity,
+            AcceptedActivity::Known(KnownActivity::Like { .. })
+        ));
+    }
+
+    #[test]
+    fn profile_updates_are_not_mistaken_for_replies() {
+        for object in [
+            json!("https://social.example/users/alice"),
+            json!({ "type": "Person", "id": "https://social.example/users/alice", "preferredUsername": "alice" }),
+        ] {
+            let activity: AcceptedActivity = serde_json::from_value(json!({
+                "type": "Update",
+                "id": "https://social.example/activities/1",
+                "actor": "https://social.example/users/alice",
+                "object": object
             }))
-            .unwrap()
+            .unwrap();
+
+            assert!(matches!(
+                activity,
+                AcceptedActivity::Known(KnownActivity::Update {
+                    object: UpdatedObject::Other(_),
+                    ..
+                })
+            ));
+        }
+    }
+
+    #[test]
+    fn misskey_actor_is_accepted() {
+        let person: Person = serde_json::from_value(json!({
+            "type": "Person",
+            "id": "https://misskey.example/users/9abc",
+            "inbox": "https://misskey.example/users/9abc/inbox",
+            "outbox": "https://misskey.example/users/9abc/outbox",
+            "followers": "https://misskey.example/users/9abc/followers",
+            "sharedInbox": "https://misskey.example/inbox",
+            "endpoints": { "sharedInbox": "https://misskey.example/inbox" },
+            "url": "https://misskey.example/@alice",
+            "preferredUsername": "alice",
+            "name": "Alice :blobcat:",
+            "summary": null,
+            "icon": { "type": "Image", "url": "https://misskey.example/identicon/alice", "sensitive": false, "name": null },
+            "image": null,
+            "tag": [{ "type": "Emoji", "name": ":blobcat:", "icon": { "type": "Image", "mediaType": "image/png", "url": "https://misskey.example/blobcat.png" } }],
+            "manuallyApprovesFollowers": false,
+            "discoverable": true,
+            "publicKey": {
+                "id": "https://misskey.example/users/9abc#main-key",
+                "type": "Key",
+                "owner": "https://misskey.example/users/9abc",
+                "publicKeyPem": "public key"
+            },
+            "isCat": true
+        }))
+        .unwrap();
+
+        assert_eq!(
+            person.icon.unwrap().url.as_str(),
+            "https://misskey.example/identicon/alice"
+        );
+        assert!(remote::emojis(person.tag).contains_key(":blobcat:"));
+    }
+
+    #[test]
+    fn actor_with_listed_images_and_empty_endpoints_is_accepted() {
+        let person: Person = serde_json::from_value(json!({
+            "type": "Group",
+            "id": "https://social.example/c/rust",
+            "inbox": "https://social.example/c/rust/inbox",
+            "preferredUsername": "rust",
+            "url": [{ "type": "Link", "mediaType": "text/html", "href": "https://social.example/c/rust" }],
+            "icon": [{ "type": "Image", "mediaType": "image/png", "url": "https://social.example/rust.png" }],
+            "endpoints": {},
+            "publicKey": {
+                "id": "https://social.example/c/rust#main-key",
+                "owner": "https://social.example/c/rust",
+                "publicKeyPem": "public key"
+            }
+        }))
+        .unwrap();
+
+        assert_eq!(
+            person.url.unwrap().as_str(),
+            "https://social.example/c/rust"
+        );
+        assert!(person.icon.is_some());
+        assert!(person.endpoints.unwrap().shared_inbox.is_none());
+    }
+
+    #[test]
+    fn hashtags_survive_other_servers() {
+        assert_eq!(hashtag("rust").as_deref(), Some("#rust"));
+        assert_eq!(
+            hashtag("reverse-engineering").as_deref(),
+            Some("#ReverseEngineering")
+        );
+        assert_eq!(hashtag("łódź 2026").as_deref(), Some("#Łódź2026"));
+        assert_eq!(hashtag("2026"), None);
+        assert_eq!(hashtag("--"), None);
+    }
+
+    #[test]
+    fn create_is_stable_and_addressed_to_followers() {
+        let activity = serde_json::to_value(create_activity(&actor(), &post()).unwrap()).unwrap();
+
+        assert_eq!(
+            activity["id"],
+            "https://fedi.flakm.com/blog/posts/rust-fedi/activity"
+        );
+        for value in [&activity, &activity["object"]] {
+            assert_eq!(
+                value["to"],
+                json!(["https://www.w3.org/ns/activitystreams#Public"])
+            );
+            assert_eq!(
+                value["cc"],
+                json!(["https://fedi.flakm.com/blog/followers"])
+            );
+        }
+        assert_eq!(
+            activity["object"]["contentMap"]["en"],
+            activity["object"]["content"]
+        );
+    }
+
+    #[test]
+    fn only_browsers_are_redirected() {
+        let page = Url::parse("https://flakm.com/posts/rust-fedi/").unwrap();
+        let status = |accept: Option<&str>| {
+            let mut headers = HeaderMap::new();
+            if let Some(accept) = accept {
+                headers.insert(ACCEPT, accept.parse().unwrap());
+            }
+            negotiate(&headers, &page, json!({})).status()
         };
 
-        assert!(note_is_public(&note(
-            "https://www.w3.org/ns/activitystreams#Public"
-        )));
-        assert!(!note_is_public(&note("https://fedi.flakm.com/blog")));
+        assert_eq!(
+            status(Some("text/html,application/xhtml+xml,*/*;q=0.8")),
+            StatusCode::SEE_OTHER
+        );
+        // Mastodon asks for both
+        assert_eq!(
+            status(Some(
+                "application/activity+json, application/ld+json, text/html;q=0.1"
+            )),
+            StatusCode::OK
+        );
+        assert_eq!(status(Some("*/*")), StatusCode::OK);
+        assert_eq!(status(None), StatusCode::OK);
+    }
+
+    #[test]
+    fn senders_retry_what_may_work_later() {
+        assert_eq!(
+            rejection_status(&FederationError::ActivitySignatureInvalid.into()),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            rejection_status(&sqlx::Error::PoolTimedOut.into()),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+        assert_eq!(
+            rejection_status(&anyhow::anyhow!("invalid Follow target").into()),
+            StatusCode::BAD_REQUEST
+        );
     }
 }

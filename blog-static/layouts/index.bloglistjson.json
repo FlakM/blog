@@ -1,19 +1,22 @@
 {{- $.Scratch.Add "index" slice -}}
-{{- $targetDate := "2023-11-01T00:13:20+01:00" | time -}} {{- /* Convert string to time */ -}}
+{{- $targetDate := site.Params.fediverse.since | time -}} {{- /* Convert string to time */ -}}
 {{- range .Site.RegularPages -}}
     {{- if and (eq .Section "posts") (gt .Date $targetDate) }} {{- /* Check if the post is in 'posts' section and its date is greater than the target date */ -}}
         {{- $slug := .File.TranslationBaseName -}} {{- /* Default slug */ -}}
         {{- with .Params.slug }} {{- /* Check if slug is set in front matter */ -}}
             {{- $slug = . -}} {{- /* Override slug if set in front matter */ -}}
         {{- end -}}
+        {{- $image := .Params.featured_image | default .Params.featuredImage -}}
+        {{- with .Params.images }}{{ $image = $image | default (index . 0) }}{{ end -}}
         {{- $.Scratch.Add "index" (dict 
             "title" .Title 
             "description" .Description 
             "date" .Date 
-            "featuredImage" .Params.featured_image 
+            "featuredImage" $image
             "tags" .Params.tags 
             "url" .Permalink 
             "slug" $slug
+            "language" (.Params.lang | default site.Language.Lang)
         ) -}}
     {{- end -}}
 {{- end -}}

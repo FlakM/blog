@@ -239,7 +239,11 @@ class BlogE2ETests:
                     "author_name": "Alice Example",
                     "author_url": "https://social.example/@alice",
                     "avatar_url": "https://social.example/avatars/alice.png",
-                    "content": '<p>Root reply with <a href="https://example.com">a link</a></p>',
+                    "content": '<p>Root reply with <a href="https://example.com">a link</a> :blobcat:</p>',
+                    "summary": "Networking",
+                    "language": "pl",
+                    "emojis": {":blobcat:": "https://social.example/blobcat.png"},
+                    "attachments": [{"type": "Document", "mediaType": "image/png", "name": "A router"}],
                     "published_at": "2026-08-25T10:00:00Z",
                     "updated_at": None,
                 },
@@ -283,6 +287,15 @@ class BlogE2ETests:
             assert await child.locator("article > a span").text_content() == "B", "fallback avatar is missing"
             assert await root.locator(".reply-content a").first.get_attribute("rel") == "nofollow ugc noopener noreferrer", "reply link rel is unsafe"
             assert await section.locator("[data-reply-count]").text_content() == "2 replies"
+            warning = root.locator("details").first
+            content = warning.locator(".reply-content")
+            assert await warning.locator("summary").text_content() == "Networking"
+            assert not await content.is_visible(), "content warning does not hide the reply"
+            await warning.locator("summary").click()
+            assert await content.is_visible(), "content warning does not open"
+            assert await content.get_attribute("lang") == "pl"
+            assert await content.locator('img[alt=":blobcat:"]').count() == 1, "custom emoji is not shown"
+            assert await content.get_by_role("link", name="Image: A router").get_attribute("href") == root_id
             assert await section.locator("[data-boost-count]").text_content() == "1 boost"
         finally:
             await self.page.unroute(pattern, fulfill_discussion)

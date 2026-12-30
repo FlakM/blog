@@ -265,6 +265,14 @@ in
     assert actor["discoverable"]
     assert actor["indexable"]
     assert actor["inbox"] == "https://blog.local/blog/inbox"
+    assert actor["outbox"] == "https://blog.local/blog/outbox"
+
+    nodeinfo = json.loads(client.succeed("curl -fsS https://blog.local/.well-known/nodeinfo"))
+    nodeinfo = json.loads(client.succeed("curl -fsS " + nodeinfo["links"][0]["href"]))
+    assert nodeinfo["protocols"] == ["activitypub"], nodeinfo
+    assert client.succeed(
+        "curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' -H 'Accept: text/html' https://blog.local/blog"
+    ) == "303 https://blog.local/"
 
     token = mastodon.succeed("cat /var/lib/mastodon/test-token").strip()
     server.succeed("install -m 0400 /dev/null /run/mastodon-access-token")
@@ -298,7 +306,7 @@ in
     assert follow["following"] or follow["requested"]
 
     client.wait_until_succeeds(
-        "curl -fsS https://blog.local/blog/followers | jq -e '.totalItems == 1'",
+        "curl -fsS https://blog.local/blog/followers | jq -e '.totalItems == 1 and (has(\"orderedItems\") | not)'",
         timeout=60,
     )
     server.succeed(
@@ -325,6 +333,19 @@ in
     ))
     assert len(mastodon_status["media_attachments"]) == 1
     assert mastodon_status["media_attachments"][0]["type"] == "image"
+    assert mastodon_status["visibility"] == "public"
+    client.succeed(
+        "curl -fsS -H 'Accept: application/activity+json' https://blog.local/blog/outbox "
+        "| jq -e '.totalItems == 1 and .orderedItems[0].object.id == \"https://blog.local/blog/posts/sqlx_caches_til\"'"
+    )
+    assert client.succeed(
+        "curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' -H 'Accept: text/html' "
+        "https://blog.local/blog/posts/sqlx_caches_til"
+    ) == "303 https://blog.local/posts/sqlx_caches_til/"
+    alternate = client.succeed(
+        "curl -fsS https://blog.local/posts/sqlx_caches_til/ | grep -oE '<link[^>]*application/activity.json[^>]*>'"
+    )
+    assert "/blog/posts/sqlx_caches_til" in alternate, alternate
     note = json.loads(client.succeed(
         "curl -fsS -H 'Accept: application/activity+json' https://blog.local/blog/posts/sqlx_caches_til"
     ))
@@ -394,6 +415,7 @@ in
     reply = json.loads(client.succeed(
         "curl -fsS -X POST -H '" + authorization + "' "
         "--data-urlencode 'status=Reply from integration test' "
+        "--data-urlencode 'spoiler_text=Test warning' --data 'language=pl' "
         "--data 'in_reply_to_id=" + status_id + "' https://mastodon.local/api/v1/statuses"
     ))
     reply_id = reply["id"]
@@ -403,6 +425,10 @@ in
         timeout=60,
     )
     direct_reply_uri = reply["uri"]
+    client.succeed(
+        "curl -fsS https://blog.local/api/discussions/sqlx_caches_til "
+        "| jq -e '.reply_items[0] | .summary == \"Test warning\" and .language == \"pl\"'"
+    )
     client.succeed(
         "curl -fsS -H 'Accept: application/activity+json' https://blog.local/blog/posts/sqlx_caches_til/replies "
         "| jq -e --arg reply '" + direct_reply_uri + "' '.totalItems == 1 and .orderedItems == [$reply]'"
@@ -450,7 +476,7 @@ in
         timeout=60,
     )
     server.succeed(
-        "sudo -u postgres psql blog -tAc 'SELECT count(*) FROM fediverse_replies WHERE deleted_at IS NOT NULL' | grep -qx 2"
+        "sudo -u postgres psql blog -tAc \"SELECT count(*) FROM fediverse_replies WHERE deleted_at IS NOT NULL AND length(content) = 0\" | grep -qx 2"
     )
 
     private_reply = json.loads(client.succeed(

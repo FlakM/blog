@@ -126,3 +126,4 @@ home = ["HTML", "RSS", "BlogListJSON"]
   enable = true
   domain = "fedi.flakm.com"
   username = "blog"
+  since = "2023-11-01T00:13:20+01:00" # older posts were never federated

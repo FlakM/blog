@@ -14,6 +14,7 @@
 {{ if and (not .IsPage) (not .IsHome) }}{{ with .OutputFormats.Get "rss" }}<link rel="alternate" type="application/rss+xml" title="{{ $.Title }} · {{ $.Site.Title }}" href="{{ .Permalink }}">{{ end }}{{ end }}
 {{ partial "head/jsonld.html" . }}
 {{ with .Site.Params.fediverse }}{{ if .enable }}<meta name="fediverse:creator" content="@{{ .username }}@{{ .domain }}">{{ end }}{{ end }}
+{{ if and .IsPage (eq .Section "posts") }}{{ with .Site.Params.fediverse }}{{ if and .enable (gt $.Date (time .since)) }}<link rel="alternate" type="application/activity+json" href="https://{{ .domain }}/{{ .username }}/posts/{{ $.Params.slug | default $.File.TranslationBaseName }}">{{ end }}{{ end }}{{ end }}
 {{ if fileExists "static/fonts/inter-var.woff2" }}<link rel="preload" href="{{ "fonts/inter-var.woff2" | relURL }}" as="font" type="font/woff2" crossorigin>{{ end }}
 {{ $style := resources.Get "css/site.css" }}
 {{ if hugo.IsServer }}

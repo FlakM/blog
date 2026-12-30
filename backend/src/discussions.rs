@@ -1,10 +1,11 @@
+use crate::remote::{Attachment, Emojis};
 use axum::{
     extract::{Path, State},
     Json,
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, PgPool};
+use sqlx::{types::Json as SqlJson, FromRow, PgPool};
 use std::collections::HashSet;
 use url::Url;
 
@@ -41,6 +42,11 @@ struct ReplyRow {
     content: String,
     published_at: DateTime<Utc>,
     updated_at: Option<DateTime<Utc>>,
+    summary: Option<String>,
+    language: Option<String>,
+    emojis: SqlJson<Emojis>,
+    author_emojis: SqlJson<Emojis>,
+    attachments: SqlJson<Vec<Attachment>>,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Serialize)]
@@ -55,6 +61,12 @@ pub struct DiscussionReply {
     pub content: String,
     pub published_at: DateTime<Utc>,
     pub updated_at: Option<DateTime<Utc>>,
+    /// Content warning, plain text
+    pub summary: Option<String>,
+    pub language: Option<String>,
+    pub emojis: Emojis,
+    pub author_emojis: Emojis,
+    pub attachments: Vec<Attachment>,
 }
 
 pub async fn get_discussion_links(
@@ -72,7 +84,7 @@ pub async fn get_discussion_links(
     .bind(&post_slug)
     .fetch_one(&pool);
     let replies = sqlx::query_as::<_, ReplyRow>(
-        "SELECT r.object_id, r.in_reply_to, r.actor_id, a.username, a.display_name, a.profile_url, a.avatar_url, r.url, r.content, r.published_at, r.updated_at FROM fediverse_replies r JOIN fediverse_actors a ON a.ap_id = r.actor_id WHERE r.post_slug = $1 AND r.deleted_at IS NULL ORDER BY r.published_at, r.object_id",
+        "SELECT r.object_id, r.in_reply_to, r.actor_id, a.username, a.display_name, a.profile_url, a.avatar_url, r.url, r.content, r.published_at, r.updated_at, r.summary, r.language, r.emojis, a.emojis AS author_emojis, r.attachments FROM fediverse_replies r JOIN fediverse_actors a ON a.ap_id = r.actor_id WHERE r.post_slug = $1 AND r.deleted_at IS NULL ORDER BY r.published_at, r.object_id",
     )
     .bind(&post_slug)
     .fetch_all(&pool);
@@ -127,6 +139,11 @@ fn sanitize_reply(reply: ReplyRow) -> DiscussionReply {
         content: sanitize_html(&reply.content),
         published_at: reply.published_at,
         updated_at: reply.updated_at,
+        summary: reply.summary,
+        language: reply.language,
+        emojis: reply.emojis.0,
+        author_emojis: reply.author_emojis.0,
+        attachments: reply.attachments.0,
     }
 }
 

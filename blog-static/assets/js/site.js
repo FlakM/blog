@@ -299,6 +299,37 @@ document.querySelectorAll("[data-discussion-section]").forEach(async (section) =
     }
   }
 
+  // Replace :shortcodes: with the images the author's server announced
+  function showEmojis(element, emojis) {
+    const names = Object.keys(emojis || {}).filter((name) => safeUrl(emojis[name]));
+    if (!names.length) return;
+
+    const texts = [];
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) texts.push(walker.currentNode);
+    texts.forEach((text) => {
+      const parts = text.data.split(/(:[^:\s]+:)/);
+      if (!parts.some((part) => names.includes(part))) return;
+      text.replaceWith(...parts.map((part) => {
+        if (!names.includes(part)) return part;
+        const image = document.createElement("img");
+        image.src = safeUrl(emojis[part]);
+        image.alt = part;
+        image.title = part;
+        image.loading = "lazy";
+        image.referrerPolicy = "no-referrer";
+        image.className = "inline-block h-[1.25em] w-auto align-text-bottom";
+        return image;
+      }));
+    });
+  }
+
+  function attachmentLabel(attachment) {
+    const kind = (attachment.mediaType || attachment.type || "").split("/")[0].toLowerCase();
+    const label = { image: "Image", video: "Video", audio: "Audio" }[kind] || "Attachment";
+    return attachment.name ? `${label}: ${attachment.name}` : label;
+  }
+
   function renderReplies(replies) {
     if (!repliesSection || !repliesList || !Array.isArray(replies)) return;
 
@@ -348,6 +379,7 @@ document.querySelectorAll("[data-discussion-section]").forEach(async (section) =
       author.rel = "nofollow noopener noreferrer";
       author.className = "block truncate text-sm font-bold text-ink hover:underline";
       author.textContent = reply.author_name || "Fediverse user";
+      showEmojis(author, reply.author_emojis);
       handle.className = "block truncate font-mono text-xs text-muted";
       handle.textContent = reply.author || "Fediverse user";
       timestampLink.href = replyUrl;
@@ -364,11 +396,32 @@ document.querySelectorAll("[data-discussion-section]").forEach(async (section) =
       }
       content.className = "reply-content mt-3 break-words text-sm leading-relaxed text-ink";
       content.innerHTML = reply.content;
+      if (reply.language) content.lang = reply.language;
+      showEmojis(content, reply.emojis);
+      (reply.attachments || []).forEach((attachment) => {
+        const line = document.createElement("p");
+        const link = document.createElement("a");
+        link.href = replyUrl;
+        link.textContent = attachmentLabel(attachment);
+        line.append(link);
+        content.append(line);
+      });
       content.querySelectorAll("a").forEach((link) => {
         link.target = "_blank";
         link.rel = "nofollow ugc noopener noreferrer";
       });
-      body.append(header, content);
+      if (reply.summary) {
+        const warning = document.createElement("details");
+        const summary = document.createElement("summary");
+        warning.className = "mt-3 text-sm text-ink";
+        summary.className = "cursor-pointer font-semibold";
+        summary.textContent = reply.summary;
+        showEmojis(summary, reply.emojis);
+        warning.append(summary, content);
+        body.append(header, warning);
+      } else {
+        body.append(header, content);
+      }
       if (reply.updated_at) {
         const edited = document.createElement("span");
         edited.className = "mt-2 block text-xs text-muted";

@@ -30,6 +30,9 @@ pub struct HugoBlogPost {
     pub tags: Option<Vec<String>>,
     /// The URL of the post itself
     pub url: Url,
+    /// Language code the post is written in
+    #[serde(default)]
+    pub language: Option<String>,
 }
 
 impl FromRow<'_, PgRow> for HugoBlogPost {
@@ -56,6 +59,7 @@ impl FromRow<'_, PgRow> for HugoBlogPost {
             featured_image,
             tags,
             url,
+            language: row.try_get("language")?,
         })
     }
 }
@@ -92,16 +96,17 @@ impl BlogRepository {
         let start_time = std::time::Instant::now();
 
         let tags_str = blog_post.tags.clone().map(|tags| tags.join(","));
-        sqlx::query!(
-            "INSERT INTO blog_posts (title, slug, description, date, featured_image, tags, url) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT(slug) DO UPDATE SET title = excluded.title, description = excluded.description, date = excluded.date, featured_image = excluded.featured_image, tags = excluded.tags, url = excluded.url",
-            blog_post.title,
-            blog_post.slug,
-            blog_post.description,
-            blog_post.date,
-            blog_post.featured_image,
-            tags_str,
-            blog_post.url.to_string()
+        sqlx::query(
+            "INSERT INTO blog_posts (title, slug, description, date, featured_image, tags, url, language) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT(slug) DO UPDATE SET title = excluded.title, description = excluded.description, date = excluded.date, featured_image = excluded.featured_image, tags = excluded.tags, url = excluded.url, language = excluded.language",
         )
+        .bind(&blog_post.title)
+        .bind(&blog_post.slug)
+        .bind(&blog_post.description)
+        .bind(blog_post.date)
+        .bind(&blog_post.featured_image)
+        .bind(tags_str)
+        .bind(blog_post.url.as_str())
+        .bind(&blog_post.language)
         .execute(&self.db)
         .await?;
 
@@ -114,7 +119,15 @@ impl BlogRepository {
 
     pub async fn unpublished_fediverse_posts(&self) -> Result<Vec<HugoBlogPost>, Error> {
         sqlx::query_as::<_, HugoBlogPost>(
-            "SELECT title, slug, description, date, featured_image, tags, url FROM blog_posts WHERE slug NOT IN (SELECT slug FROM fediverse_published_posts) ORDER BY date",
+            "SELECT title, slug, description, date, featured_image, tags, url, language FROM blog_posts WHERE slug NOT IN (SELECT slug FROM fediverse_published_posts) ORDER BY date",
+        )
+        .fetch_all(&self.db)
+        .await
+    }
+
+    pub async fn published_fediverse_posts(&self) -> Result<Vec<HugoBlogPost>, Error> {
+        sqlx::query_as::<_, HugoBlogPost>(
+            "SELECT b.title, b.slug, b.description, b.date, b.featured_image, b.tags, b.url, b.language FROM blog_posts b JOIN fediverse_published_posts f ON f.slug = b.slug ORDER BY b.date DESC",
         )
         .fetch_all(&self.db)
         .await
@@ -122,7 +135,7 @@ impl BlogRepository {
 
     pub async fn fediverse_posts_without_media(&self) -> Result<Vec<HugoBlogPost>, Error> {
         sqlx::query_as::<_, HugoBlogPost>(
-            "SELECT b.title, b.slug, b.description, b.date, b.featured_image, b.tags, b.url FROM blog_posts b JOIN fediverse_published_posts f ON f.slug = b.slug WHERE f.media_refreshed_at IS NULL ORDER BY b.date",
+            "SELECT b.title, b.slug, b.description, b.date, b.featured_image, b.tags, b.url, b.language FROM blog_posts b JOIN fediverse_published_posts f ON f.slug = b.slug WHERE f.media_refreshed_at IS NULL ORDER BY b.date",
         )
         .fetch_all(&self.db)
         .await
@@ -209,7 +222,7 @@ impl BlogRepository {
 
     pub async fn by_slug(&self, slug: &str) -> Result<Option<HugoBlogPost>, Error> {
         sqlx::query_as::<_, HugoBlogPost>(
-            "SELECT title, slug, description, date, featured_image, tags, url FROM blog_posts WHERE slug = $1",
+            "SELECT title, slug, description, date, featured_image, tags, url, language FROM blog_posts WHERE slug = $1",
         )
         .bind(slug)
         .fetch_optional(&self.db)

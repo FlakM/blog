@@ -20,6 +20,7 @@ mod fediverse;
 mod hugo_posts;
 mod likes;
 mod observability;
+mod remote;
 mod subscribers;
 
 #[tokio::main]
