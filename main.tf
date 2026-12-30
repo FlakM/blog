@@ -247,6 +247,15 @@ resource "cloudflare_dns_record" "cegielnia_nginx" {
   proxied = false
 }
 
+resource "cloudflare_dns_record" "safehaven_nginx" {
+  zone_id = var.ZONE_ID
+  name    = "safehaven.flakm.com"
+  content = hcloud_server.blog.ipv4_address
+  type    = "A"
+  ttl     = 300
+  proxied = false
+}
+
 # Removed duplicate/invalid CNAME and page rule resources
 # Keeping only flakm_root CNAME and page rule defined below
 

@@ -10,6 +10,7 @@
     ./ntfy.nix
     ./immich.nix
     ./bajka.nix
+    ./safe-haven.nix
   ];
 
   # Sops configuration for secrets management
@@ -484,6 +485,10 @@
           cp ${./tata/index.html} $out/index.html
         '';
       };
+      virtualHosts."safehaven.flakm.com" = {
+        forceSSL = true;
+        enableACME = true;
+      };
       virtualHosts."portal.flakm.com" = {
         enableACME = true;
         forceSSL = true;
@@ -519,6 +524,11 @@
     };
   };
 
+  services.safe-haven = {
+    enable = true;
+    domain = "safehaven.flakm.com";
+  };
+
   security.acme = {
     acceptTerms = true;
     certs = {
@@ -531,6 +541,7 @@
       "portal.flakm.com".email = "me@flakm.com";
       "cegielnia.flakm.com".email = "me@flakm.com";
       "immich.public.flakm.com".email = "me@flakm.com";
+      "safehaven.flakm.com".email = "me@flakm.com";
     };
   };
 
